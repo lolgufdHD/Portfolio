@@ -12,9 +12,19 @@ const {
   readGallery,
   getMonthFolder,
 } = require("./gallery");
+const {
+  ABOUTME_OPT,
+  variantUrl,
+  generateVariants,
+  deleteVariants,
+  generateAboutMe,
+  findOriginalAboutMe,
+  optimizeAll,
+} = require("./images");
 
 const app = express();
 const BASE_DIR = path.join(__dirname, "timeline");
+const MEDIA_DIR = path.join(__dirname, "public", "media");
 
 const sessionSecret = process.env.SESSION_SECRET || crypto.randomBytes(64).toString("hex");
 
@@ -31,10 +41,22 @@ app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 app.use(express.json({ limit: "50mb" }));
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
-app.use("/timeline", express.static(BASE_DIR));
+// Bilder/Videos haben eindeutige Dateinamen (Date.now()-Präfix) -> lange cachen.
+// Das About-Me-Bild bekommt einen ?v=<mtime>-Parameter, damit Änderungen sofort sichtbar sind.
+const longCache = { maxAge: "30d" };
+app.use("/timeline", express.static(BASE_DIR, longCache));
+app.use("/media", express.static(MEDIA_DIR, longCache));
+app.use("/fonts", express.static(path.join(__dirname, "public", "fonts"), longCache));
 app.use(express.static(path.join(__dirname, "public")));
 
 initStructure();
+
+// Fehlende Varianten für bereits vorhandene Bilder im Hintergrund erzeugen
+optimizeAll(BASE_DIR, MEDIA_DIR, { log: () => {} })
+  .then(({ done, failed }) => {
+    if (done || failed) console.log(`Bildoptimierung: ${done} erzeugt, ${failed} Fehler`);
+  })
+  .catch((err) => console.error("Bildoptimierung fehlgeschlagen:", err));
 
 // ---------- Auth ----------
 function requireAuth(req, res, next) {
@@ -46,7 +68,7 @@ function requireAuth(req, res, next) {
 app.get("/", (req, res) => {
   const data = readGallery();
   const aboutMeImage = getAboutMeImage();
-  res.render("index", { gallery: data, getMonthFolder, aboutMeImage });
+  res.render("index", { gallery: data, getMonthFolder, aboutMeImage, variantUrl });
 });
 
 app.get("/admin/login", (req, res) =>
@@ -133,6 +155,12 @@ app.post("/admin/upload", requireAuth, upload.array("assets"), async (req, res) 
           savedVideo = { filename, title: file.originalname.replace(/\.[^/.]+$/, "") };
         } else {
           await fs.promises.writeFile(path.join(uploadPath, filename), file.buffer);
+          try {
+            await generateVariants(uploadPath, filename, { force: true });
+          } catch (err) {
+            // Original bleibt nutzbar, die Seite fällt dann auf das Original zurück
+            console.error(`Varianten für ${filename} fehlgeschlagen:`, err.message);
+          }
           savedImages.push(filename);
         }
       }
@@ -156,7 +184,7 @@ app.post("/admin/upload-aboutme", requireAuth, upload.single("image"), async (re
     const allowed = [".png", ".jpg", ".jpeg", ".webp", ".gif"];
     if (!allowed.includes(ext)) return res.status(400).json({ success: false, error: "Format nicht erlaubt" });
 
-    const mediaDir = path.join(__dirname, "public", "media");
+    const mediaDir = MEDIA_DIR;
     if (!fs.existsSync(mediaDir)) fs.mkdirSync(mediaDir, { recursive: true });
 
     const existingFiles = fs.readdirSync(mediaDir);
@@ -164,9 +192,16 @@ app.post("/admin/upload-aboutme", requireAuth, upload.single("image"), async (re
       if (f.startsWith("aboutme")) fs.unlinkSync(path.join(mediaDir, f));
     }
 
-    const filename = `aboutme${path.extname(req.file.originalname)}`;
+    const filename = `aboutme${ext}`;
     await fs.promises.writeFile(path.join(mediaDir, filename), file.buffer);
-    res.json({ success: true, file: "/media/" + filename });
+    if (ext !== ".gif") {
+      try {
+        await generateAboutMe(mediaDir, filename);
+      } catch (err) {
+        console.error("AboutMe-Optimierung fehlgeschlagen:", err.message);
+      }
+    }
+    res.json({ success: true, file: getAboutMeImage() });
   } catch (err) {
     console.error("AboutMe Upload Error:", err);
     res.status(500).json({ success: false, error: err.message });
@@ -223,11 +258,13 @@ app.get("/admin/api/folder", requireAuth, (req, res) => {
   }
 });
 
-app.post("/admin/delete-image", requireAuth, (req, res) => {
+app.post("/admin/delete-image", requireAuth, async (req, res) => {
   const { year, month, category, filename } = req.body;
-  const filePath = path.join(BASE_DIR, year, getMonthFolder(month), category, filename);
+  const dir = path.join(BASE_DIR, year, getMonthFolder(month), category);
+  const filePath = path.join(dir, filename);
   try {
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    await deleteVariants(dir, filename);
     res.json({ success: true });
   } catch (err) {
     res.json({ success: false, error: err.message });
@@ -246,20 +283,19 @@ app.post("/admin/delete-folder", requireAuth, (req, res) => {
 });
 
 app.get("/admin/api/aboutme", (req, res) => {
-  const mediaDir = path.join(__dirname, "public", "media");
-  if (!fs.existsSync(mediaDir)) return res.status(404).json({ error: "Media-Ordner nicht gefunden" });
-  const files = fs.readdirSync(mediaDir);
-  const aboutFile = files.find(f => f.toLowerCase().startsWith("aboutme"));
-  if (!aboutFile) return res.status(404).json({ error: "Kein AboutMe-Bild gefunden" });
-  res.json({ url: `/media/${aboutFile}` });
+  if (!fs.existsSync(MEDIA_DIR)) return res.status(404).json({ error: "Media-Ordner nicht gefunden" });
+  const url = getAboutMeImage();
+  if (!url) return res.status(404).json({ error: "Kein AboutMe-Bild gefunden" });
+  res.json({ url });
 });
 
+// Bevorzugt die optimierte Version; ?v=<mtime> verhindert veraltete Bilder im Cache
 function getAboutMeImage() {
-  const mediaDir = path.join(__dirname, "public", "media");
-  if (!fs.existsSync(mediaDir)) return null;
-  const files = fs.readdirSync(mediaDir);
-  const about = files.find(f => f.startsWith("aboutme"));
-  return about ? "/media/" + about : null;
+  const optPath = path.join(MEDIA_DIR, ABOUTME_OPT);
+  let file = fs.existsSync(optPath) ? ABOUTME_OPT : findOriginalAboutMe(MEDIA_DIR);
+  if (!file) return null;
+  const mtime = Math.floor(fs.statSync(path.join(MEDIA_DIR, file)).mtimeMs);
+  return `/media/${file}?v=${mtime}`;
 }
 
 app.listen(3000, () => console.log("Server läuft auf http://localhost:3000"));

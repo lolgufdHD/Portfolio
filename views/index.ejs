@@ -75,7 +75,7 @@
     <main>
         <div class="aboutMe-container">
             <div class="aboutMe-image">
-                <img src="<%= aboutMeImage %>" alt="Portrait von Leo Skoda" loading="lazy">
+                <img src="<%= aboutMeImage %>" alt="Portrait von Leo Skoda" loading="eager" fetchpriority="high" decoding="async">
             </div>
             <div class="aboutMe-text">
                 <h2>Über mich</h2>
@@ -149,15 +149,20 @@
                                     <div class="timeline-entry-contents">
 
                                         <% catData.images.forEach((img, idx) => {
-                                            const fullSrc = `/timeline/${year}/${getMonthFolder(month)}/${category}/${img}`;
+                                            const baseUrl = `/timeline/${year}/${getMonthFolder(month)}/${category}`;
+                                            const original = `${baseUrl}/${img}`;
+                                            const isOptimized = catData.optimized && catData.optimized[img];
+                                            const thumbSrc = isOptimized ? variantUrl(baseUrl, img, 'thumb') : original;
+                                            const fullSrc = isOptimized ? variantUrl(baseUrl, img, 'large') : original;
                                         %>
-                                            <img 
-                                                src="<%= fullSrc %>"
+                                            <img
+                                                src="<%= thumbSrc %>"
                                                 data-full="<%= fullSrc %>"
                                                 data-group="<%= year %>-<%= month %>-<%= category %>"
                                                 data-index="<%= idx %>"
-                                                alt="" 
+                                                alt=""
                                                 loading="lazy"
+                                                decoding="async"
                                                 onclick="openLightbox(this)"
                                             >
                                         <% }) %>
@@ -167,8 +172,9 @@
                                                 <h5><%= catData.video.title %></h5>
                                                 <video 
                                                     src="/timeline/<%= year %>/<%= getMonthFolder(month) %>/<%= category %>/<%= catData.video.filename %>" 
-                                                    controls 
-                                                    muted 
+                                                    controls
+                                                    preload="metadata"
+                                                    muted
                                                     loop 
                                                     playsinline>
                                                 </video>
@@ -226,6 +232,12 @@
             lightboxImg.style.opacity = '0.5';
             lightboxImg.src = full;
             lightboxImg.onload = () => lightboxImg.style.opacity = '1';
+
+            // Nachbarbilder vorladen, damit das Blättern sofort geht
+            [1, -1].forEach(d => {
+                const n = currentGroup[(idx + d + currentGroup.length) % currentGroup.length];
+                if (n) new Image().src = n.dataset.full;
+            });
         }
 
         function navigateLightbox(dir) {

@@ -100,7 +100,8 @@
 
                                             <div class="folder-cover">
                                                 <% if (folder.cover) { %>
-                                                    <img src="/timeline/<%= folder.path %>/<%= folder.cover %>" alt="">
+                                                    <img src="/timeline/<%= folder.path %>/_thumb/<%= folder.cover %>.webp" alt="" loading="lazy"
+                                                         onerror="this.onerror=null; this.src='/timeline/<%= folder.path %>/<%= folder.cover %>'">
                                                     <% } else { %>
                                                         <div class="empty-cover">
                                                             <span>📂</span>
@@ -544,7 +545,8 @@
 
             grid.innerHTML = images.map((img, idx) => `
                 <div class="modal-image-item" onclick="openLightbox(${ idx })">
-                    <img src="/timeline/${ path }/${ img }" alt="" loading="lazy">
+                    <img src="/timeline/${ path }/_thumb/${ img }.webp" alt="" loading="lazy"
+                         onerror="this.onerror=null; this.src='/timeline/${ path }/${ img }'">
                     <button class="image-delete-btn" onclick="event.stopPropagation(); deleteImage('${ img }')">×</button>
                 </div>
             `).join('');
