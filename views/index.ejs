@@ -158,6 +158,8 @@
                                             <img
                                                 src="<%= thumbSrc %>"
                                                 data-full="<%= fullSrc %>"
+                                                data-original="<%= original %>"
+                                                onerror="if (this.src.indexOf('/_thumb/') !== -1) { this.onerror = null; this.src = this.dataset.original; }"
                                                 data-group="<%= year %>-<%= month %>-<%= category %>"
                                                 data-index="<%= idx %>"
                                                 alt=""

@@ -21,6 +21,7 @@ const {
   enqueueMissing,
   dequeue,
   getQueueStatus,
+  hasVariants,
 } = require("./images");
 const youtube = require("./youtube");
 const logger = require("./logger");
@@ -51,6 +52,13 @@ app.use("/timeline", express.static(BASE_DIR, longCache));
 app.use("/media", express.static(MEDIA_DIR, longCache));
 app.use("/fonts", express.static(path.join(__dirname, "public", "fonts"), longCache));
 app.use(express.static(path.join(__dirname, "public")));
+
+// Fehlende Bilder: 404 ausdrücklich NICHT cachen. Sonst merkt sich Cloudflare (oder der Browser)
+// den 404 einer Vorschau, die gerade noch erzeugt wird, und liefert ihn weiter aus, obwohl
+// die Datei Sekunden später existiert.
+app.use(["/timeline", "/media"], (req, res) => {
+  res.set("Cache-Control", "no-store").status(404).end();
+});
 
 initStructure();
 
@@ -124,6 +132,7 @@ app.get("/admin", requireAuth, (req, res) => {
           assets: catData,
           path: folderPath,
           cover: catData.images[0] || null,
+          coverOptimized: !!(catData.images[0] && catData.optimized[catData.images[0]]),
           ytCover: catData.youtube.length > 0 ? `/timeline/${folderPath}/${youtube.THUMB_DIR}/${catData.youtube[0].id}.webp` : null,
           isEmpty: catData.images.length === 0 && !catData.video && catData.youtube.length === 0
         });
@@ -358,7 +367,9 @@ app.get("/admin/api/folder", requireAuth, (req, res) => {
       video = { filename: videos[0], title };
     }
 
-    res.json({ success: true, assets: { images, video, youtube: youtube.readList(folderPath) }, path: `${year}/${getMonthFolder(month)}/${category}`, info: { year, month, category } });
+    // Welche Bilder schon Vorschauen haben -> das Dashboard fragt nur existierende Vorschauen an
+    const optimized = images.filter(img => hasVariants(folderPath, img));
+    res.json({ success: true, assets: { images, video, youtube: youtube.readList(folderPath), optimized }, path: `${year}/${getMonthFolder(month)}/${category}`, info: { year, month, category } });
   } catch (err) {
     res.json({ success: false, error: err.message });
   }

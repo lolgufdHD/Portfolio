@@ -104,7 +104,7 @@
 
                                             <div class="folder-cover">
                                                 <% if (folder.cover) { %>
-                                                    <img src="/timeline/<%= folder.path %>/_thumb/<%= folder.cover %>.webp" alt="" loading="lazy"
+                                                    <img src="/timeline/<%= folder.path %>/<%= folder.coverOptimized ? `_thumb/${folder.cover}.webp` : folder.cover %>" alt="" loading="lazy"
                                                          onerror="this.onerror=null; this.src='/timeline/<%= folder.path %>/<%= folder.cover %>'">
                                                     <% } else if (folder.ytCover) { %>
                                                         <img src="<%= folder.ytCover %>" alt="" loading="lazy">
@@ -524,7 +524,7 @@
             document.getElementById('modalFolderPath').textContent =
                 `${ month } ${ year } • ${ data.assets.images.length } Bilder${ currentVideo ? ' + Video' : '' }`;
 
-            renderModalImages(data.assets.images, data.path);
+            renderModalImages(data.assets.images, data.path, data.assets.optimized || []);
 
             const videoSection = document.getElementById('videoSection');
             if (currentVideo) {
@@ -740,7 +740,9 @@
         }
 
 
-        function renderModalImages(images, path) {
+        function renderModalImages(images, path, optimized = []) {
+            // Vorschau nur anfragen, wenn sie schon existiert (sonst 404, den z.B. Cloudflare zwischenspeichert)
+            const ready = new Set(optimized);
             const grid = document.getElementById('modalImageGrid');
 
             if (images.length === 0) {
@@ -750,7 +752,7 @@
 
             grid.innerHTML = images.map((img, idx) => `
                 <div class="modal-image-item" onclick="openLightbox(${ idx })">
-                    <img src="/timeline/${ path }/_thumb/${ img }.webp" alt="" loading="lazy"
+                    <img src="/timeline/${ path }/${ ready.has(img) ? `_thumb/${ img }.webp` : img }" alt="" loading="lazy"
                          onerror="this.onerror=null; this.src='/timeline/${ path }/${ img }'">
                     <button class="image-delete-btn" onclick="event.stopPropagation(); deleteImage('${ img }')">×</button>
                 </div>
@@ -1097,6 +1099,8 @@
                     if (shown) {
                         uploadText.textContent = '✅ Alle Bilder optimiert';
                         progressFill.style.width = '100%';
+                        // Offene Ordneransicht auf die fertigen Vorschaubilder umstellen
+                        if (currentFolder) openFolder(currentFolder.year, currentFolder.month, currentFolder.category);
                     }
                 } catch (err) {
                     console.warn('Optimierungsstatus nicht abrufbar:', err);
