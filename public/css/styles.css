@@ -332,4 +332,26 @@ header{
     font-size: 0.75rem;
     width: 100%;
   }
+
+  /* Zeitstrahl auf dem Handy ausblenden -> mehr Breite für die Bilder */
+  #timeline-line{
+    display: none;
+  }
+  /* Gleicher Selektor wie oben (verschachtelt), sonst greift die Regel nicht */
+  .timeline-content-container .timeline-media-container .timeline-year{
+    padding-left: 0;
+
+    /* Monatsname über den Fotos statt in einer 10rem breiten Spalte daneben */
+    .timeline-month{
+      flex-direction: column;
+      gap: 0.75em;
+
+      h3{
+        width: auto;
+        height: auto;
+        /* Kein Mitscrollen: ohne Hintergrund würde der Name über die Fotos rutschen */
+        position: static;
+      }
+    }
+  }
 }
