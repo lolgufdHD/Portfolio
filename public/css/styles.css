@@ -338,19 +338,23 @@ header{
     display: none;
   }
   /* Gleicher Selektor wie oben (verschachtelt), sonst greift die Regel nicht */
+  /* Auf dem Handy nur die Ordnernamen zeigen: Jahre und Monate ausblenden.
+     Die großen Abstände waren für diese Überschriften gedacht -> verkleinern. */
+  .timeline-content-container .timeline-media-container{
+    gap: 2.5em;
+  }
   .timeline-content-container .timeline-media-container .timeline-year{
     padding-left: 0;
+    gap: 2.5em;
 
-    /* Monatsname über den Fotos statt in einer 10rem breiten Spalte daneben */
+    h2{
+      display: none;
+    }
     .timeline-month{
-      flex-direction: column;
-      gap: 0.75em;
+      gap: 0;
 
       h3{
-        width: auto;
-        height: auto;
-        /* Kein Mitscrollen: ohne Hintergrund würde der Name über die Fotos rutschen */
-        position: static;
+        display: none;
       }
     }
   }
