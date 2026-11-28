@@ -593,3 +593,34 @@ select.form-control option { background: var(--surface2); }
     from { transform: translateX(-50%) translateY(16px); opacity: 0; }
     to { transform: translateX(-50%) translateY(0); opacity: 1; }
 }
+
+/* ── Einstellungen: scrollbar bei wenig Höhe, About-Me-Text ── */
+.settings-content {
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+}
+.settings-body {
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+}
+.setting-item + .setting-item {
+    border-top: 1px solid var(--border);
+    padding-top: 1.5rem;
+}
+.setting-description code {
+    font-family: monospace;
+    background: var(--surface2);
+    padding: 0.05rem 0.3rem;
+    border-radius: 4px;
+}
+.about-text-form { display: flex; flex-direction: column; gap: 0.875rem; }
+.about-textarea {
+    resize: vertical;
+    min-height: 10rem;
+    font-family: inherit;
+    line-height: 1.5;
+}
+.about-text-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }

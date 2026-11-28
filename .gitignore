@@ -50,3 +50,6 @@ timeline/
 
 # Automatisch erzeugte Bildvarianten
 public/media/aboutme-opt.webp
+# Im Admin-Dashboard bearbeiteter About-Me-Text
+public/media/about-text.json
+public/media/about-text.json.tmp

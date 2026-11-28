@@ -78,15 +78,9 @@
                 <img src="<%= aboutMeImage %>" alt="Portrait von Leo Skoda" loading="eager" fetchpriority="high" decoding="async">
             </div>
             <div class="aboutMe-text">
-                <h2>Über mich</h2>
-                <p>
-                    Mein Name ist Leo,
-                    ich bin 22 Jahre alt und habe ein Fachabitur als Mediengestalter für Bild und Ton. 
-                    Zurzeit mache ich hauptsächlich Fotos, aber in meiner Freizeit probiere ich mich auch an Videos <br><br>
-                    Zudem arbeite ich auch mit CAD Software um Modelle für meinen 3D Drucker zu designen <br>
-                    <br>
-                    <a href="https://makerworld.com/@LeoDesigns" target="_blank">(Mein Makerworld Profil)</a>
-                </p>
+                <h2><%= aboutTitle %></h2>
+                <%# aboutHtml ist bereits sicher escaped (about.js), deshalb hier unescaped ausgeben %>
+                <p><%- aboutHtml %></p>
             </div>
         </div>
 

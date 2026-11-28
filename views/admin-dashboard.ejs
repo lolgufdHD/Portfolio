@@ -61,8 +61,32 @@
                             <strong>Klicken zum Auswählen</strong> oder hierhin ziehen<br>
                         </div>
                     </div>
-                    <input type="file" id="aboutmeFileInput" accept="image/*" style="display:none" 
+                    <input type="file" id="aboutmeFileInput" accept="image/*" style="display:none"
                            onchange="uploadAboutMeImage(this.files[0])">
+                </div>
+
+                <div class="setting-item">
+                    <label class="setting-label">About Me Text</label>
+                    <p class="setting-description">
+                        Neue Zeile = Zeilenumbruch, Leerzeile = Absatz.<br>
+                        Links: <code>[Text](https://…)</code>
+                    </p>
+                    <form id="aboutTextForm" onsubmit="saveAboutText(event)" class="about-text-form">
+                        <div class="form-group">
+                            <label>Überschrift</label>
+                            <input class="form-control" type="text" name="title" required
+                                   maxlength="<%= aboutLimits.title %>" value="<%= aboutText.title %>">
+                        </div>
+                        <div class="form-group">
+                            <label>Text</label>
+                            <textarea class="form-control about-textarea" name="text" rows="10"
+                                      maxlength="<%= aboutLimits.text %>"><%= aboutText.text %></textarea>
+                        </div>
+                        <div class="about-text-actions">
+                            <a href="/" target="_blank" class="btn btn-ghost">Seite ansehen ↗</a>
+                            <button type="submit" class="btn btn-primary" id="aboutTextSaveBtn">Speichern</button>
+                        </div>
+                    </form>
                 </div>
             </div>
         </div>
@@ -464,6 +488,29 @@
                 uploadText.textContent = '❌ Fehler: ' + err.message;
                 setTimeout(() => progress.classList.remove('active'), 3000);
                 showToast('❌ Upload fehlgeschlagen', 'error');
+            }
+        }
+
+        async function saveAboutText(e) {
+            e.preventDefault();
+            const form = document.getElementById('aboutTextForm');
+            const btn = document.getElementById('aboutTextSaveBtn');
+            btn.disabled = true;
+            btn.textContent = 'Speichere…';
+            try {
+                const res = await fetch('/admin/about-text', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ title: form.elements.title.value, text: form.elements.text.value })
+                });
+                const data = await res.json();
+                if (!data.success) throw new Error(data.error || 'Speichern fehlgeschlagen');
+                showToast('✅ About-Me-Text gespeichert', 'success');
+            } catch (err) {
+                showToast('❌ ' + err.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Speichern';
             }
         }
 

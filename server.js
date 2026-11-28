@@ -25,6 +25,7 @@ const {
 } = require("./images");
 const youtube = require("./youtube");
 const logger = require("./logger");
+const about = require("./about");
 
 const app = express();
 const BASE_DIR = path.join(__dirname, "timeline");
@@ -87,7 +88,11 @@ function requireAuth(req, res, next) {
 app.get("/", (req, res) => {
   const data = readGallery();
   const aboutMeImage = getAboutMeImage();
-  res.render("index", { gallery: data, getMonthFolder, aboutMeImage, variantUrl });
+  const aboutText = about.readAbout();
+  res.render("index", {
+    gallery: data, getMonthFolder, aboutMeImage, variantUrl,
+    aboutTitle: aboutText.title, aboutHtml: about.renderAbout(aboutText.text),
+  });
 });
 
 app.get("/admin/login", (req, res) =>
@@ -140,7 +145,7 @@ app.get("/admin", requireAuth, (req, res) => {
     });
   });
 
-  res.render("admin-dashboard", { structuredData, allYears, getMonthFolder, aboutMeImage });
+  res.render("admin-dashboard", { structuredData, allYears, getMonthFolder, aboutMeImage, aboutText: about.readAbout(), aboutLimits: about.LIMITS });
 });
 
 // ---------- Upload ----------
@@ -437,6 +442,18 @@ app.post("/admin/delete-folder", requireAuth, (req, res) => {
     res.json({ success: true });
   } catch (err) {
     res.json({ success: false, error: err.message });
+  }
+});
+
+// About-Me-Text (Überschrift + Beschreibung) im Dashboard bearbeiten
+app.post("/admin/about-text", requireAuth, (req, res) => {
+  try {
+    const saved = about.writeAbout(req.body);
+    logger.log("aboutme", `Text gespeichert: "${saved.title}", ${saved.text.length} Zeichen`);
+    res.json({ success: true, ...saved });
+  } catch (err) {
+    if (!err.status) logger.error("aboutme", "Text speichern", err);
+    res.status(err.status || 500).json({ success: false, error: err.message });
   }
 });
 
