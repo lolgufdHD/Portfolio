@@ -47,3 +47,6 @@ Thumbs.db
 .npm
 
 timeline/
+
+# Automatisch erzeugte Bildvarianten
+public/media/aboutme-opt.webp

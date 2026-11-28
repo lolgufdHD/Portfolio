@@ -1,5 +1,6 @@
 const fs = require("fs");
 const path = require("path");
+const { hasVariants } = require("./images");
 
 const BASE_DIR = path.join(__dirname, "timeline");
 const TEMPLATE_ROOT = path.join(BASE_DIR, "TEMPLATE");
@@ -92,9 +93,16 @@ function readGallery() {
           };
         }
         
+        // Bilder, für die optimierte Varianten (_thumb/_large) existieren
+        const optimized = {};
+        images.forEach(img => {
+          if (hasVariants(catPath, img)) optimized[img] = true;
+        });
+
         monthData[cat] = {
           images: images,
-          video: video
+          video: video,
+          optimized: optimized
         };
       });
 
