@@ -795,60 +795,123 @@
             }, 500);
         }
 
+        // ---------- Upload in Paketen ----------
+        // Statt aller Dateien in einer riesigen Anfrage: kleine Pakete nacheinander.
+        // -> echter Fortschritt, jedes Paket erscheint sofort im Server-Log,
+        //    keine Probleme mit Proxy-Limits (z.B. Cloudflare 100 MB) und wenig RAM auf dem Server.
+        const UPLOAD_BATCH_FILES = 4;
+        const UPLOAD_BATCH_BYTES = 16 * 1024 * 1024;
+        const UPLOAD_RETRIES = 2;
+
+        function formatMB(bytes) { return (bytes / 1024 / 1024).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0); }
+        function formatEta(sec) {
+            if (!isFinite(sec) || sec <= 0) return '';
+            const m = Math.floor(sec / 60), s = Math.round(sec % 60);
+            return m > 0 ? `${ m }:${ String(s).padStart(2, '0') } min` : `${ s } s`;
+        }
+
+        function makeBatches(files) {
+            const batches = [];
+            let cur = [], size = 0;
+            for (const f of files) {
+                if (cur.length > 0 && (cur.length >= UPLOAD_BATCH_FILES || size + f.size > UPLOAD_BATCH_BYTES)) {
+                    batches.push(cur);
+                    cur = []; size = 0;
+                }
+                cur.push(f);
+                size += f.size;
+            }
+            if (cur.length) batches.push(cur);
+            return batches;
+        }
+
+        function sendBatch(batch, year, month, category, onProgress) {
+            const formData = new FormData();
+            // Felder vor den Dateien, damit der Server sie beim Empfang schon kennt
+            formData.append('year', year);
+            formData.append('month', month);
+            formData.append('category', category);
+            batch.forEach(f => formData.append('assets', f));
+
+            return new Promise((resolve, reject) => {
+                const xhr = new XMLHttpRequest();
+                xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded); };
+                xhr.onload = () => {
+                    let res = null;
+                    try { res = JSON.parse(xhr.responseText); } catch (e) {}
+                    if (xhr.status === 413) return reject(Object.assign(new Error('Datei zu groß für den Server/Proxy (413)'), { fatal: true }));
+                    if (!res) return reject(new Error(`Server antwortet mit Status ${ xhr.status }`));
+                    if (!res.success) return reject(Object.assign(new Error(res.error || 'Upload fehlgeschlagen'), { fatal: true }));
+                    resolve(res);
+                };
+                xhr.onerror = () => reject(new Error('Netzwerkfehler'));
+                xhr.ontimeout = () => reject(new Error('Zeitüberschreitung'));
+                xhr.open('POST', '/admin/upload');
+                xhr.send(formData);
+            });
+        }
+
         async function uploadFiles(files, year, month, category) {
             const progress = document.getElementById('uploadProgress');
             const progressFill = document.getElementById('progressFill');
             const uploadText = document.getElementById('uploadText');
 
+            const batches = makeBatches(files);
+            const totalBytes = files.reduce((s, f) => s + f.size, 0);
+            const started = Date.now();
+            let doneBytes = 0, doneFiles = 0;
+            const result = { success: true, images: [], video: null, count: 0 };
+
             progress.classList.add('active');
-            uploadText.textContent = `Lade ${ files.length } Dateien hoch...`;
             progressFill.style.width = '0%';
+            uploadText.textContent = `Verbinde… (${ files.length } Dateien, ${ formatMB(totalBytes) } MB)`;
 
-            const formData = new FormData();
-            files.forEach(f => formData.append('assets', f));
-            formData.append('year', year);
-            formData.append('month', month);
-            formData.append('category', category);
+            const render = (inFlight) => {
+                const sent = doneBytes + inFlight;
+                const elapsed = (Date.now() - started) / 1000;
+                const speed = elapsed > 0.5 ? sent / elapsed : 0;
+                const eta = speed > 0 ? (totalBytes - sent) / speed : NaN;
+                progressFill.style.width = (sent / totalBytes * 100) + '%';
+                uploadText.textContent =
+                    `Lade hoch: ${ doneFiles }/${ files.length } Dateien · ${ formatMB(sent) } / ${ formatMB(totalBytes) } MB` +
+                    (speed > 0 ? ` · ${ formatMB(speed) } MB/s` : '') +
+                    (formatEta(eta) ? ` · noch ca. ${ formatEta(eta) }` : '');
+            };
 
-            return new Promise((resolve, reject) => {
-                const xhr = new XMLHttpRequest();
-
-                xhr.upload.onprogress = (e) => {
-                    if (e.lengthComputable) {
-                        progressFill.style.width = (e.loaded / e.total * 100) + '%';
-                        uploadText.textContent = e.loaded < e.total
-                            ? `Lade ${ files.length } Dateien hoch… ${ Math.round(e.loaded / e.total * 100) }%`
-                            : 'Hochgeladen, Server speichert…';
-                    }
-                };
-
-                xhr.onload = () => {
+            for (const batch of batches) {
+                const batchBytes = batch.reduce((s, f) => s + f.size, 0);
+                let res = null;
+                for (let attempt = 0; ; attempt++) {
                     try {
-                        const res = JSON.parse(xhr.responseText);
-                        if (res.success) {
-                            uploadText.textContent = `✅ ${ res.count} Dateien hochgeladen`;
-                            if (res.images && res.images.length > 0) watchOptimization();
-                            else setTimeout(() => progress.classList.remove('active'), 1500);
-                            resolve(res);
-                        } else {
-                            throw new Error(res.error);
-                        }
+                        res = await sendBatch(batch, year, month, category, render);
+                        break;
                     } catch (err) {
-                        uploadText.textContent = '❌ Fehler';
-                        setTimeout(() => progress.classList.remove('active'), 3000);
-                        reject(err);
+                        if (err.fatal || attempt >= UPLOAD_RETRIES) {
+                            const msg = `${ doneFiles } von ${ files.length } Dateien hochgeladen. Fehler: ${ err.message }`;
+                            uploadText.textContent = '❌ ' + msg;
+                            progressFill.style.width = (doneBytes / totalBytes * 100) + '%';
+                            showToast('❌ ' + err.message, 'error');
+                            setTimeout(() => progress.classList.remove('active'), 6000);
+                            throw new Error(msg);
+                        }
+                        uploadText.textContent = `⚠️ ${ err.message } – neuer Versuch (${ attempt + 1 }/${ UPLOAD_RETRIES })…`;
+                        await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
                     }
-                };
+                }
+                doneBytes += batchBytes;
+                doneFiles += batch.length;
+                result.images.push(...(res.images || []));
+                if (res.video) result.video = res.video;
+                result.count += res.count || 0;
+                render(0);
+            }
 
-                xhr.onerror = () => {
-                    uploadText.textContent = '❌ Netzwerkfehler';
-                    setTimeout(() => progress.classList.remove('active'), 3000);
-                    reject(new Error('Network error'));
-                };
-
-                xhr.open('POST', '/admin/upload');
-                xhr.send(formData);
-            });
+            const secs = ((Date.now() - started) / 1000).toFixed(0);
+            uploadText.textContent = `✅ ${ result.count } Dateien hochgeladen (${ formatMB(totalBytes) } MB in ${ secs } s)`;
+            progressFill.style.width = '100%';
+            if (result.images.length > 0) watchOptimization();
+            else setTimeout(() => progress.classList.remove('active'), 1500);
+            return result;
         }
 
         function openLightbox(index) {
@@ -988,49 +1051,8 @@
                 }
 
                 if (allFiles.length > 0) {
-                    const images = allFiles.filter(f => f.type.startsWith('image/'));
-                    const videos = allFiles.filter(f => f.type.startsWith('video/'));
-
-                    let statusText = [];
-                    if (images.length > 0) statusText.push(`${ images.length } Bilder`);
-                    if (videos.length > 0) statusText.push(`${ videos.length } Video(s)`);
-                    uploadText.textContent = `Lade ${ statusText.join(' + ') } hoch...`;
-
-                    const uploadFormData = new FormData();
-
-                    allFiles.forEach(f => uploadFormData.append('assets', f));
-                    uploadFormData.append('year', year);
-                    uploadFormData.append('month', month);
-                    uploadFormData.append('category', category);
-
-                    await new Promise((resolve, reject) => {
-                        const xhr = new XMLHttpRequest();
-
-                        xhr.upload.onprogress = (e) => {
-                            if (e.lengthComputable) {
-                                progressFill.style.width = (e.loaded / e.total * 100) + '%';
-                                if (e.loaded >= e.total) uploadText.textContent = 'Hochgeladen, Server speichert…';
-                            }
-                        };
-
-                        xhr.onload = () => {
-                            try {
-                                const res = JSON.parse(xhr.responseText);
-                                if (res.success) {
-                                    uploadText.textContent = '✅ Fertig! Bilder werden im Hintergrund optimiert';
-                                    resolve(res);
-                                } else {
-                                    reject(new Error(res.error));
-                                }
-                            } catch (err) {
-                                reject(err);
-                            }
-                        };
-
-                        xhr.onerror = () => reject(new Error('Upload fehlgeschlagen'));
-                        xhr.open('POST', '/admin/upload');
-                        xhr.send(uploadFormData);
-                    });
+                    hideNewFolderModal();
+                    await uploadFiles(allFiles, year, month, category);
                 } else {
                     uploadText.textContent = '✅ Ordner erstellt!';
                     progressFill.style.width = '100%';
