@@ -155,6 +155,7 @@
                                                 data-original="<%= original %>"
                                                 onerror="if (this.src.indexOf('/_thumb/') !== -1) { this.onerror = null; this.src = this.dataset.original; }"
                                                 data-group="<%= year %>-<%= month %>-<%= category %>"
+                                                data-folder="<%= year %>/<%= getMonthFolder(month) %>/<%= category %>"
                                                 data-index="<%= idx %>"
                                                 alt=""
                                                 loading="lazy"
@@ -233,6 +234,7 @@
             setLightboxImage(currentIndex);
             document.getElementById('lightbox').classList.add('active');
             document.body.style.overflow = 'hidden';
+            if (window.portfolioTrack) portfolioTrack('lightbox', imgEl.dataset.folder);
         }
 
         function setLightboxImage(idx) {
@@ -269,6 +271,7 @@
         function playYouTube(btn) {
             const id = btn.dataset.ytId;
             if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return;
+            if (window.portfolioTrack) portfolioTrack('youtube', id);
             const iframe = document.createElement('iframe');
             iframe.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`;
             iframe.title = btn.getAttribute('aria-label') || 'YouTube-Video';
@@ -286,5 +289,6 @@
             if (e.key === 'Escape') closeLightbox();
         });
     </script>
+    <script src="/js/track.js" defer></script>
 </body>
 </html>

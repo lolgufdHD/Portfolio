@@ -72,7 +72,8 @@ body {
   position: fixed;
   object-fit: contain;
   z-index: -20;
-  background-image: url(https://upload.wikimedia.org/wikipedia/commons/5/5c/Image_gaussian_noise_example.png);
+  /* Lokal statt von upload.wikimedia.org: externes Bild setzte bei jedem Besuch ein Wikimedia-Cookie */
+  background-image: url(../img/grain.png);
   background-position: center center;
   top: -30rem;
   left: -30rem;

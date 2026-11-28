@@ -14,20 +14,24 @@
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style="opacity:0.5"><path d="M2 4.5A1.5 1.5 0 013.5 3h3l1.5 2H13a1.5 1.5 0 011.5 1.5v6A1.5 1.5 0 0113 14H3a1.5 1.5 0 01-1.5-1.5v-8z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
             Dashboard
         </h1>
+        <nav class="admin-tabs" aria-label="Bereiche">
+            <a href="/admin" class="admin-tab" aria-current="page">Galerie</a>
+            <a href="/admin/stats" class="admin-tab">Statistik</a>
+        </nav>
         <div class="header-actions">
-            <button class="btn btn-primary" onclick="showNewFolderModal()">
+            <button class="btn btn-primary" onclick="showNewFolderModal()" title="Neuer Ordner" aria-label="Neuer Ordner">
                 <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1v11M1 6.5h11" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
-                Neuer Ordner
+                <span class="btn-label">Neuer Ordner</span>
             </button>
-            <button class="btn btn-primary" onclick="showYouTubeModal()">
+            <button class="btn btn-primary" onclick="showYouTubeModal()" title="YouTube-Video" aria-label="YouTube-Video">
                 <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M3.5 1.8v9.4l7.5-4.7z" fill="currentColor"/></svg>
-                YouTube-Video
+                <span class="btn-label">YouTube-Video</span>
             </button>
-            <button class="btn" onclick="openSettings()">
+            <button class="btn" onclick="openSettings()" title="Einstellungen" aria-label="Einstellungen">
                 <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M7 1v1.5M7 11.5V13M1 7h1.5M11.5 7H13M2.6 2.6l1.1 1.1M10.3 10.3l1.1 1.1M2.6 11.4l1.1-1.1M10.3 3.7l1.1-1.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-                Einstellungen
+                <span class="btn-label">Einstellungen</span>
             </button>
-            <a href="/" class="btn">Galerie</a>
+            <a href="/" class="btn">Zur Seite</a>
             <a href="/admin/logout" class="btn btn-danger">Abmelden</a>
         </div>
     </header>

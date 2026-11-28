@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="de">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Statistik</title>
+    <link rel="stylesheet" href="/css/stats.css">
+    <style>
+        html, body { margin: 0; background: transparent; }
+        body { padding: 12px; }
+        * { box-sizing: border-box; }
+        p, h3, ol { margin: 0; padding: 0; }
+    </style>
+</head>
+
+<body>
+    <div id="statsRoot" data-theme="<%= theme %>"></div>
+    <script src="/js/stats-view.js"></script>
+    <script>
+        PortfolioStats.render(document.getElementById('statsRoot'), {
+            src: '/api/stats?token=' + encodeURIComponent(<%- JSON.stringify(token) %>),
+            range: <%- JSON.stringify(range) %>,
+            view: <%- JSON.stringify(view) %>,
+            refreshMs: 5 * 60 * 1000
+        });
+    </script>
+</body>
+
+</html>

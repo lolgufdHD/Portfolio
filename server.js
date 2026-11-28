@@ -26,6 +26,7 @@ const {
 const youtube = require("./youtube");
 const logger = require("./logger");
 const about = require("./about");
+const stats = require("./stats");
 
 const app = express();
 const BASE_DIR = path.join(__dirname, "timeline");
@@ -473,11 +474,76 @@ function getAboutMeImage() {
   return `/media/${file}?v=${mtime}`;
 }
 
+// ---------- Statistik (ohne Cookies) ----------
+stats.init();
+
+// Anzeigenamen für Lightbox-Ordner und YouTube-Videos aus der Galerie
+function statsLabels() {
+  const labels = { lightbox: {}, youtube: {} };
+  const gallery = readGallery();
+  for (const [year, months] of Object.entries(gallery)) {
+    for (const [month, cats] of Object.entries(months)) {
+      for (const [category, cat] of Object.entries(cats)) {
+        labels.lightbox[`${year}/${getMonthFolder(month)}/${category}`] = `${category} (${month} ${year})`;
+        for (const v of cat.youtube || []) labels.youtube[v.id] = v.title;
+      }
+    }
+  }
+  return labels;
+}
+
+const noStore = (res) => res.set("Cache-Control", "no-store");
+
+// Ereignisse von der öffentlichen Seite (navigator.sendBeacon)
+app.post("/api/event", (req, res) => {
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  stats.record(req, { type: body.t, ref: body.ref, item: body.item });
+  noStore(res).status(204).end();
+});
+
+app.get("/admin/api/stats", requireAuth, (req, res) => {
+  noStore(res).json(stats.query(Number(req.query.range), statsLabels()));
+});
+
+// Öffentlich lesbar nur mit Token (für Einbettungen, Homepage/Homarr, Skripte)
+app.get("/api/stats", (req, res) => {
+  if (!stats.checkToken(req.query.token)) return noStore(res).status(401).json({ error: "Ungültiger Token" });
+  noStore(res).set("Access-Control-Allow-Origin", "*").json(stats.query(Number(req.query.range), statsLabels()));
+});
+
+app.get("/stats/embed", (req, res) => {
+  if (!stats.checkToken(req.query.token)) return noStore(res).status(401).send("Ungültiger Token");
+  const theme = ["dark", "light", "auto"].includes(req.query.theme) ? req.query.theme : "auto";
+  const view = req.query.view === "compact" ? "compact" : "full";
+  noStore(res).render("stats-embed", { token: req.query.token, range: Number(req.query.range) || 30, theme, view });
+});
+
+app.get("/admin/stats", requireAuth, (req, res) => {
+  noStore(res).render("admin-stats", { token: stats.getToken() });
+});
+
+app.post("/admin/api/stats/token", requireAuth, (req, res) => {
+  const token = stats.regenerateToken();
+  logger.log("stats", "Neuer Einbettungs-Token erzeugt (alte Einbettungen funktionieren nicht mehr)");
+  res.json({ success: true, token });
+});
+
+// Docker stoppt mit SIGTERM: Statistik vorher speichern (Node als PID 1 würde SIGTERM sonst ignorieren)
+for (const signal of ["SIGTERM", "SIGINT"]) {
+  process.on(signal, () => {
+    stats.flush();
+    logger.log("startup", `${signal} empfangen, Server wird beendet`);
+    process.exit(0);
+  });
+}
+
 // Unerwartete Fehler in Routen ins Log statt nur als HTML-Fehlerseite
 app.use((err, req, res, next) => {
-  logger.error("http", `${req.method} ${req.path}`, err);
+  // Fehler mit eigenem Status (z.B. 400 bei kaputtem JSON, 413 zu groß) sind Client-Fehler
+  const status = err.status || err.statusCode || 500;
+  if (status >= 500) logger.error("http", `${req.method} ${req.path}`, err);
   if (res.headersSent) return next(err);
-  res.status(500).json({ success: false, error: err.message });
+  res.status(status).json({ success: false, error: status >= 500 ? err.message : "Ungültige Anfrage" });
 });
 
 app.listen(3000, () => logger.log("startup", "Server läuft auf http://localhost:3000"));

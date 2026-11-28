@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="de">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Statistik – Admin</title>
+    <link rel="stylesheet" href="/css/admin.css">
+    <link rel="stylesheet" href="/css/stats.css">
+</head>
+
+<body>
+    <header>
+        <h1>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style="opacity:0.5"><path d="M2 13.5h12M4 11V7M8 11V3.5M12 11V8.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            Dashboard
+        </h1>
+        <nav class="admin-tabs" aria-label="Bereiche">
+            <a href="/admin" class="admin-tab">Galerie</a>
+            <a href="/admin/stats" class="admin-tab" aria-current="page">Statistik</a>
+        </nav>
+        <div class="header-actions">
+            <a href="/" class="btn">Zur Seite</a>
+            <a href="/admin/logout" class="btn btn-danger">Abmelden</a>
+        </div>
+    </header>
+
+    <main class="stats-main">
+        <div id="statsRoot"></div>
+
+        <section class="st-card embed-card viz-root">
+            <h3 class="st-card-title">Einbetten</h3>
+            <p class="st-card-hint">
+                Zeigt diese Statistik auf einer anderen Seite (z.B. Notion, eigene Website) oder liefert die Zahlen
+                als JSON (z.B. für Homepage/Homarr). Wer den Link kennt, kann die Zahlen sehen –
+                mit „Neuer Token“ werden alle bisherigen Links ungültig.
+            </p>
+
+            <div class="embed-options">
+                <label>Zeitraum
+                    <select class="form-control" id="embedRange">
+                        <option value="7">7 Tage</option>
+                        <option value="30" selected>30 Tage</option>
+                        <option value="90">90 Tage</option>
+                        <option value="365">1 Jahr</option>
+                    </select>
+                </label>
+                <label>Farbschema
+                    <select class="form-control" id="embedTheme">
+                        <option value="auto">Automatisch</option>
+                        <option value="dark">Dunkel</option>
+                        <option value="light">Hell</option>
+                    </select>
+                </label>
+                <label>Umfang
+                    <select class="form-control" id="embedView">
+                        <option value="full">Alles</option>
+                        <option value="compact">Nur Kennzahlen + Verlauf</option>
+                    </select>
+                </label>
+            </div>
+
+            <div class="embed-field">
+                <div class="embed-field-head">
+                    <span>Widget (iframe)</span>
+                    <button class="btn" type="button" data-copy="embedIframe">Kopieren</button>
+                </div>
+                <textarea class="form-control embed-code" id="embedIframe" rows="3" readonly></textarea>
+            </div>
+            <div class="embed-field">
+                <div class="embed-field-head">
+                    <span>JSON-Schnittstelle</span>
+                    <button class="btn" type="button" data-copy="embedJson">Kopieren</button>
+                </div>
+                <input class="form-control embed-code" id="embedJson" readonly>
+            </div>
+            <div class="embed-actions">
+                <a class="btn" id="embedPreview" target="_blank" rel="noopener">Widget öffnen ↗</a>
+                <button class="btn btn-danger" type="button" id="embedRegenerate">Neuer Token</button>
+            </div>
+        </section>
+    </main>
+
+    <script src="/js/stats-view.js"></script>
+    <script>
+        PortfolioStats.render(document.getElementById('statsRoot'), { src: '/admin/api/stats', range: 30, refreshMs: 60000 });
+
+        let token = <%- JSON.stringify(token) %>;
+        const $ = (id) => document.getElementById(id);
+
+        function updateEmbed() {
+            const base = location.origin;
+            const q = `token=${ encodeURIComponent(token) }&range=${ $('embedRange').value }`;
+            const embedUrl = `${ base }/stats/embed?${ q }&theme=${ $('embedTheme').value }` +
+                ($('embedView').value === 'compact' ? '&view=compact' : '');
+            const height = $('embedView').value === 'compact' ? 520 : 1100;
+            $('embedIframe').value = `<iframe src="${ embedUrl }" width="100%" height="${ height }" style="border:0" loading="lazy" title="Statistik"></iframe>`;
+            $('embedJson').value = `${ base }/api/stats?${ q }`;
+            $('embedPreview').href = embedUrl;
+        }
+        ['embedRange', 'embedTheme', 'embedView'].forEach(id => $(id).addEventListener('change', updateEmbed));
+        updateEmbed();
+
+        document.querySelectorAll('[data-copy]').forEach(btn => btn.addEventListener('click', async () => {
+            const field = $(btn.dataset.copy);
+            try { await navigator.clipboard.writeText(field.value); }
+            catch (e) { field.select(); document.execCommand('copy'); }
+            const old = btn.textContent;
+            btn.textContent = '✓ Kopiert';
+            setTimeout(() => btn.textContent = old, 1500);
+        }));
+
+        $('embedRegenerate').addEventListener('click', async () => {
+            if (!confirm('Neuen Token erzeugen? Alle bisher eingebetteten Widgets und JSON-Links funktionieren dann nicht mehr.')) return;
+            const res = await fetch('/admin/api/stats/token', { method: 'POST' });
+            const data = await res.json();
+            if (data.success) { token = data.token; updateEmbed(); }
+        });
+    </script>
+</body>
+
+</html>
