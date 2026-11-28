@@ -81,7 +81,8 @@ async function optimizeAll(baseDir, mediaDir, { force = false, log = console.log
     if (!fs.existsSync(dir)) return;
     for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
       if (entry.isDirectory()) {
-        if (entry.name === VARIANTS.thumb.dir || entry.name === VARIANTS.large.dir) continue;
+        // _thumb, _large, _yt: generierte Dateien, nicht erneut verarbeiten
+        if (entry.name.startsWith("_")) continue;
         await walk(path.join(dir, entry.name));
       } else if (isConvertible(entry.name)) {
         if (!force && hasVariants(dir, entry.name)) { skipped++; continue; }

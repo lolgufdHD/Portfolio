@@ -86,7 +86,7 @@
 
                                 <div class="folder-grid">
                                     <% structuredData[year][month].forEach(folder=> { %>
-                                        <div class="folder-card <%= folder.assets.images.length === 0 ? 'empty-folder' : '' %>"
+                                        <div class="folder-card <%= folder.isEmpty ? 'empty-folder' : '' %>"
                                             data-year="<%= folder.year %>" data-month="<%= folder.month %>"
                                             data-category="<%= folder.category %>"
                                             onclick="openFolder('<%= folder.year %>', '<%= folder.month %>', '<%= folder.category %>')"
@@ -102,6 +102,13 @@
                                                 <% if (folder.cover) { %>
                                                     <img src="/timeline/<%= folder.path %>/_thumb/<%= folder.cover %>.webp" alt="" loading="lazy"
                                                          onerror="this.onerror=null; this.src='/timeline/<%= folder.path %>/<%= folder.cover %>'">
+                                                    <% } else if (folder.ytCover) { %>
+                                                        <img src="<%= folder.ytCover %>" alt="" loading="lazy">
+                                                    <% } else if (folder.assets.video) { %>
+                                                        <div class="empty-cover">
+                                                            <span>🎬</span>
+                                                            <div>Video</div>
+                                                        </div>
                                                     <% } else { %>
                                                         <div class="empty-cover">
                                                             <span>📂</span>
@@ -109,16 +116,14 @@
                                                         </div>
                                                         <% } %>
                                                         <div class="folder-cover-overlay">
-                                                            <span class="folder-image-count <%= folder.assets.images.length === 0 && !folder.assets.video ? 'empty-badge' : '' %>">
-                                                                <% if (folder.assets.images.length > 0) { %>
-                                                                    <%= folder.assets.images.length %> Bilder
-                                                                <% } %>
-                                                                <% if (folder.assets.video) { %>
-                                                                    <%= folder.assets.images.length > 0 ? ' • ' : '' %> Video
-                                                                <% } %>
-                                                                <% if (folder.assets.images.length === 0 && !folder.assets.video) { %>
-                                                                    Leer
-                                                                <% } %>
+                                                            <span class="folder-image-count <%= folder.isEmpty ? 'empty-badge' : '' %>">
+                                                                <%
+                                                                    const badge = [];
+                                                                    if (folder.assets.images.length > 0) badge.push(`${folder.assets.images.length} Bilder`);
+                                                                    if (folder.assets.video) badge.push('Video');
+                                                                    if (folder.assets.youtube.length > 0) badge.push(`${folder.assets.youtube.length} YouTube`);
+                                                                %>
+                                                                <%= badge.length ? badge.join(' • ') : 'Leer' %>
                                                             </span>
                                                         </div>
                                             </div>
@@ -163,6 +168,12 @@
                 </button>
                 <input type="file" id="modalFileInput" multiple accept="image/*,video/*" style="display:none"
                     onchange="uploadToCurrentFolder(this.files)">
+                <button class="btn" onclick="showYouTubeModal()">
+                    ▶ YouTube hinzufügen
+                </button>
+                <button class="btn" onclick="showEditFolderModal(currentFolder.year, currentFolder.month, currentFolder.category)">
+                    ✏️ Bearbeiten
+                </button>
                 <button class="btn btn-ghost" onclick="closeFolderModal()" style="font-size:1.4rem;padding:0.3rem 0.6rem;">×</button>
             </div>
         </div>
@@ -186,6 +197,11 @@
                 <div class="video-actions">
                     <button class="btn btn-danger" onclick="deleteVideo()">Löschen</button>
                 </div>
+            </div>
+
+            <div id="youtubeSection" style="display: none;" class="video-section">
+                <h3>YouTube-Videos</h3>
+                <div class="yt-grid" id="youtubeGrid"></div>
             </div>
         </div>
     </div>
@@ -508,7 +524,111 @@
                 videoSection.style.display = 'none';
             }
 
+            renderYouTube(data.assets.youtube || [], data.path);
+
             document.getElementById('folderModal').classList.add('active');
+        }
+
+        // ---------- YouTube ----------
+        function escapeHtml(s) {
+            return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+
+        function renderYouTube(videos, path) {
+            const section = document.getElementById('youtubeSection');
+            const grid = document.getElementById('youtubeGrid');
+            if (videos.length === 0) {
+                section.style.display = 'none';
+                grid.innerHTML = '';
+                return;
+            }
+            section.style.display = 'block';
+            grid.innerHTML = videos.map(v => `
+                <div class="yt-item">
+                    <img src="/timeline/${ path }/_yt/${ v.id }.webp" alt="" loading="lazy">
+                    <div class="yt-item-title" title="${ escapeHtml(v.title) }">
+                        <a href="https://www.youtube.com/watch?v=${ v.id }" target="_blank" rel="noopener">${ escapeHtml(v.title) }</a>
+                    </div>
+                    <button class="image-delete-btn" title="Entfernen" onclick="deleteYouTube('${ v.id }', this)">×</button>
+                </div>
+            `).join('');
+        }
+
+        // Client-seitige Erkennung nur für die Vorschau – geprüft wird auf dem Server
+        function parseYouTubeIdClient(input) {
+            const s = (input || '').trim();
+            if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+            const m = s.match(/(?:youtu\.be\/|[?&]v=|\/(?:shorts|embed|live|v)\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/);
+            return m ? m[1] : null;
+        }
+
+        function updateYouTubePreview(value) {
+            const preview = document.getElementById('youtubePreview');
+            const id = parseYouTubeIdClient(value);
+            if (id) {
+                preview.querySelector('img').src = `https://i.ytimg.com/vi/${ id }/hqdefault.jpg`;
+                preview.classList.add('active');
+            } else {
+                preview.classList.remove('active');
+            }
+        }
+
+        function showYouTubeModal() {
+            if (!currentFolder) return;
+            const form = document.getElementById('youtubeForm');
+            form.reset();
+            updateYouTubePreview('');
+            document.getElementById('youtubeModal').classList.add('active');
+            form.elements.url.focus();
+        }
+
+        function hideYouTubeModal() {
+            document.getElementById('youtubeModal').classList.remove('active');
+        }
+
+        async function saveYouTube(e) {
+            e.preventDefault();
+            if (!currentFolder) return;
+            const form = document.getElementById('youtubeForm');
+            const btn = document.getElementById('youtubeSaveBtn');
+            btn.disabled = true;
+            btn.textContent = 'Lade…';
+
+            try {
+                const res = await fetch('/admin/youtube/add', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ...currentFolder, url: form.elements.url.value, title: form.elements.title.value })
+                });
+                const data = await res.json();
+                if (!data.success) throw new Error(data.error || 'Unbekannter Fehler');
+
+                hideYouTubeModal();
+                showToast(`✅ "${ data.video.title }" hinzugefügt`, 'success');
+                openFolder(currentFolder.year, currentFolder.month, currentFolder.category);
+            } catch (err) {
+                showToast('❌ ' + err.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Hinzufügen';
+            }
+        }
+
+        async function deleteYouTube(id, btn) {
+            if (!confirm('YouTube-Video aus diesem Ordner entfernen?')) return;
+            btn.disabled = true;
+            const res = await fetch('/admin/youtube/delete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...currentFolder, id })
+            });
+            const data = await res.json();
+            if (data.success) {
+                openFolder(currentFolder.year, currentFolder.month, currentFolder.category);
+            } else {
+                btn.disabled = false;
+                showToast('❌ ' + (data.error || 'Fehler'), 'error');
+            }
         }
 
 
@@ -991,6 +1111,15 @@
         }
 
         document.addEventListener('keydown', (e) => {
+            // Dialoge über der Ordneransicht -> nur sie schließen
+            if (e.key === 'Escape' && document.getElementById('youtubeModal').classList.contains('active')) {
+                hideYouTubeModal();
+                return;
+            }
+            if (e.key === 'Escape' && document.getElementById('editFolderModal').classList.contains('active')) {
+                hideEditFolderModal();
+                return;
+            }
             if (document.getElementById('lightbox').classList.contains('active')) {
                 if (e.key === 'ArrowLeft') navigateLightbox(-1);
                 if (e.key === 'ArrowRight') navigateLightbox(1);

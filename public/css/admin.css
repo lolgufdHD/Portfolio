@@ -343,6 +343,42 @@ main {
 .video-title { font-size: 0.85rem; color: var(--muted); margin-top: 0.5rem; margin-bottom: 0.75rem; }
 .video-actions { display: flex; gap: 0.5rem; }
 
+/* YouTube section */
+.yt-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 0.75rem;
+}
+.yt-item {
+    background: var(--surface2);
+    border-radius: 8px;
+    overflow: hidden;
+    position: relative;
+}
+.yt-item img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; }
+.yt-item-title {
+    font-size: 0.8rem;
+    color: var(--text);
+    padding: 0.5rem 0.625rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.yt-item-title a { color: inherit; }
+.yt-item-title a:hover { text-decoration: underline; }
+.yt-item:hover .image-delete-btn { opacity: 1; }
+.yt-preview {
+    margin-top: 0.75rem;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    background: var(--surface2);
+    aspect-ratio: 16/9;
+    display: none;
+}
+.yt-preview.active { display: block; }
+.yt-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.form-hint { font-size: 0.75rem; color: var(--muted2); margin-top: 0.25rem; }
+
 /* ── Lightbox ── */
 .lightbox {
     display: none;

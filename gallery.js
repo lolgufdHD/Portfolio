@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const { hasVariants } = require("./images");
+const { readList: readYouTubeList } = require("./youtube");
 
 const BASE_DIR = path.join(__dirname, "timeline");
 const TEMPLATE_ROOT = path.join(BASE_DIR, "TEMPLATE");
@@ -102,7 +103,8 @@ function readGallery() {
         monthData[cat] = {
           images: images,
           video: video,
-          optimized: optimized
+          optimized: optimized,
+          youtube: readYouTubeList(catPath)
         };
       });
 

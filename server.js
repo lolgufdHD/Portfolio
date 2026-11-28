@@ -21,6 +21,7 @@ const {
   findOriginalAboutMe,
   optimizeAll,
 } = require("./images");
+const youtube = require("./youtube");
 
 const app = express();
 const BASE_DIR = path.join(__dirname, "timeline");
@@ -103,14 +104,16 @@ app.get("/admin", requireAuth, (req, res) => {
       structuredData[year][month] = [];
       Object.keys(gallery[year][month]).forEach((category) => {
         const catData = gallery[year][month][category];
+        const folderPath = `${year}/${getMonthFolder(month)}/${category}`;
         structuredData[year][month].push({
           year,
           month,
           category,
           assets: catData,
-          path: `${year}/${getMonthFolder(month)}/${category}`,
-          cover: catData.images[0] || (catData.video ? "video" : null),
-          isEmpty: catData.images.length === 0 && !catData.video
+          path: folderPath,
+          cover: catData.images[0] || null,
+          ytCover: catData.youtube.length > 0 ? `/timeline/${folderPath}/${youtube.THUMB_DIR}/${catData.youtube[0].id}.webp` : null,
+          isEmpty: catData.images.length === 0 && !catData.video && catData.youtube.length === 0
         });
       });
     });
@@ -311,9 +314,40 @@ app.get("/admin/api/folder", requireAuth, (req, res) => {
       video = { filename: videos[0], title };
     }
 
-    res.json({ success: true, assets: { images, video }, path: `${year}/${getMonthFolder(month)}/${category}`, info: { year, month, category } });
+    res.json({ success: true, assets: { images, video, youtube: youtube.readList(folderPath) }, path: `${year}/${getMonthFolder(month)}/${category}`, info: { year, month, category } });
   } catch (err) {
     res.json({ success: false, error: err.message });
+  }
+});
+
+// ---------- YouTube ----------
+app.post("/admin/youtube/add", requireAuth, async (req, res) => {
+  const { year, month, category, url, title } = req.body;
+  if (!isValidYear(year) || !MONATE.includes(month) || !isValidCategory(category)) {
+    return res.status(400).json({ success: false, error: "Ungültiger Ordner" });
+  }
+  const dir = path.join(BASE_DIR, year, getMonthFolder(month), category);
+  if (!fs.existsSync(dir)) return res.status(404).json({ success: false, error: "Ordner nicht gefunden" });
+
+  try {
+    const video = await youtube.addVideo(dir, url, title);
+    res.json({ success: true, video });
+  } catch (err) {
+    res.status(err.status || 502).json({ success: false, error: err.message });
+  }
+});
+
+app.post("/admin/youtube/delete", requireAuth, async (req, res) => {
+  const { year, month, category, id } = req.body;
+  if (!isValidYear(year) || !MONATE.includes(month) || !isValidCategory(category)) {
+    return res.status(400).json({ success: false, error: "Ungültiger Ordner" });
+  }
+  const dir = path.join(BASE_DIR, year, getMonthFolder(month), category);
+  try {
+    const removed = await youtube.removeVideo(dir, id);
+    res.json({ success: removed, error: removed ? undefined : "Video nicht gefunden" });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 
