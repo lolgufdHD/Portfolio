@@ -2,6 +2,10 @@ const fs = require("fs");
 const path = require("path");
 const sharp = require("sharp");
 
+// Jedes Bild wird nur einmal verarbeitet -> Cache bringt nichts, hält unter Windows
+// aber Dateien offen (Verschieben/Löschen schlägt dann mit EPERM/EBUSY fehl)
+sharp.cache(false);
+
 // Varianten werden neben dem Original in Unterordnern abgelegt:
 //   <kategorie>/_thumb/<datei>.webp  -> quadratische Vorschau für die Timeline
 //   <kategorie>/_large/<datei>.webp  -> große Version für die Lightbox

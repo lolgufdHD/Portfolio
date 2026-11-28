@@ -234,6 +234,65 @@ app.post("/admin/create-folder", requireAuth, (req, res) => {
   }
 });
 
+// Ordner in ein anderes Jahr/Monat verschieben und/oder umbenennen
+const MONATE = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
+const isValidYear = (y) => /^\d{4}$/.test(String(y));
+// Keine Pfadzeichen (Schutz vor ../), kein ' (würde die onclick-Handler im Dashboard brechen)
+const isValidCategory = (c) => typeof c === "string" && c.trim() !== "" && !/[\/\\:*?"<>|']/.test(c) && !c.startsWith(".");
+
+function removeIfEmpty(dir) {
+  try {
+    if (fs.existsSync(dir) && fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
+  } catch (e) {}
+}
+
+app.post("/admin/move-folder", requireAuth, (req, res) => {
+  const { year, month, category } = req.body;
+  const newYear = String(req.body.newYear || "").trim();
+  const newMonth = req.body.newMonth;
+  const newCategory = String(req.body.newCategory || "").trim();
+
+  if (!isValidYear(year) || !MONATE.includes(month) || !isValidCategory(category)) {
+    return res.status(400).json({ success: false, error: "Ungültiger Quellordner" });
+  }
+  if (!isValidYear(newYear)) return res.status(400).json({ success: false, error: "Ungültiges Jahr" });
+  if (!MONATE.includes(newMonth)) return res.status(400).json({ success: false, error: "Ungültiger Monat" });
+  if (!isValidCategory(newCategory)) {
+    return res.status(400).json({ success: false, error: "Ungültiger Ordnername (keine / \\ : * ? \" < > | ' erlaubt)" });
+  }
+
+  const srcMonthDir = path.join(BASE_DIR, year, getMonthFolder(month));
+  const src = path.join(srcMonthDir, category);
+  const dst = path.join(BASE_DIR, newYear, getMonthFolder(newMonth), newCategory);
+
+  if (src === dst) return res.json({ success: true, unchanged: true });
+  if (!fs.existsSync(src)) return res.status(404).json({ success: false, error: "Ordner nicht gefunden" });
+
+  // Reines Ändern der Groß-/Kleinschreibung ist auf Windows/macOS derselbe Pfad
+  const caseOnly = src.toLowerCase() === dst.toLowerCase();
+  if (fs.existsSync(dst) && !caseOnly) {
+    return res.status(409).json({ success: false, error: `In ${newMonth} ${newYear} gibt es bereits einen Ordner "${newCategory}"` });
+  }
+
+  try {
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    if (caseOnly) {
+      const tmp = src + "__tmp_" + Date.now();
+      fs.renameSync(src, tmp);
+      fs.renameSync(tmp, dst);
+    } else {
+      fs.renameSync(src, dst);
+    }
+    // Leere Monats-/Jahresordner aufräumen
+    removeIfEmpty(srcMonthDir);
+    removeIfEmpty(path.join(BASE_DIR, year));
+    res.json({ success: true });
+  } catch (err) {
+    console.error("Move Error:", err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.get("/admin/api/folder", requireAuth, (req, res) => {
   const { year, month, category } = req.query;
   const folderPath = path.join(BASE_DIR, year, getMonthFolder(month), category);

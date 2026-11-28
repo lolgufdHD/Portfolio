@@ -127,11 +127,18 @@
                                                 <span class="folder-name">
                                                     <%= folder.category %>
                                                 </span>
+                                                <span style="display:flex; gap:0.1rem; flex-shrink:0;">
+                                                <button class="folder-delete"
+                                                    onclick="event.stopPropagation(); showEditFolderModal('<%= folder.year %>', '<%= folder.month %>', '<%= folder.category %>')"
+                                                    title="Monat / Name ändern">
+                                                    ✏️
+                                                </button>
                                                 <button class="folder-delete"
                                                     onclick="event.stopPropagation(); deleteFolder('<%= folder.year %>', '<%= folder.month %>', '<%= folder.category %>')"
                                                     title="Löschen">
                                                     🗑️
                                                 </button>
+                                                </span>
                                             </div>
                                         </div>
                                         <% }) %>
@@ -237,6 +244,64 @@
             <div class="modal-footer">
                 <button class="btn" onclick="hideNewFolderModal()">Abbrechen</button>
                 <button type="button" class="btn btn-primary" onclick="document.getElementById('newFolderForm').requestSubmit()">Erstellen</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Folder Modal -->
+    <div class="modal-overlay" id="editFolderModal" onclick="if(event.target === this) hideEditFolderModal()">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Ordner bearbeiten</h2>
+                <button class="btn btn-ghost" onclick="hideEditFolderModal()" style="font-size:1.4rem;padding:0.3rem 0.6rem;">×</button>
+            </div>
+            <div class="modal-body">
+                <form id="editFolderForm" onsubmit="saveEditFolder(event)">
+                    <div class="form-group">
+                        <label>Jahr</label>
+                        <input class="form-control" type="number" name="newYear" min="1900" max="2999" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Monat</label>
+                        <select class="form-control" name="newMonth" required></select>
+                    </div>
+                    <div class="form-group">
+                        <label>Ordnername</label>
+                        <input class="form-control" type="text" name="newCategory" required>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn" onclick="hideEditFolderModal()">Abbrechen</button>
+                <button type="button" class="btn btn-primary" onclick="document.getElementById('editFolderForm').requestSubmit()">Speichern</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- YouTube Modal -->
+    <div class="modal-overlay" id="youtubeModal" onclick="if(event.target === this) hideYouTubeModal()">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>YouTube-Video hinzufügen</h2>
+                <button class="btn btn-ghost" onclick="hideYouTubeModal()" style="font-size:1.4rem;padding:0.3rem 0.6rem;">×</button>
+            </div>
+            <div class="modal-body">
+                <form id="youtubeForm" onsubmit="saveYouTube(event)">
+                    <div class="form-group">
+                        <label>YouTube-URL</label>
+                        <input class="form-control" type="text" name="url" placeholder="https://www.youtube.com/watch?v=…" required
+                               autocomplete="off" oninput="updateYouTubePreview(this.value)">
+                        <div class="yt-preview" id="youtubePreview"><img alt=""></div>
+                    </div>
+                    <div class="form-group">
+                        <label>Titel (optional)</label>
+                        <input class="form-control" type="text" name="title" placeholder="Leer lassen = Titel von YouTube">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn" onclick="hideYouTubeModal()">Abbrechen</button>
+                <button type="button" class="btn btn-primary" id="youtubeSaveBtn" onclick="document.getElementById('youtubeForm').requestSubmit()">Hinzufügen</button>
             </div>
         </div>
     </div>
@@ -836,6 +901,57 @@
                 console.error('Error:', err);
                 uploadText.textContent = '❌ Fehler: ' + err.message;
                 setTimeout(() => progress.classList.remove('active'), 3000);
+            }
+        }
+
+        // ---------- Ordner bearbeiten (Jahr / Monat / Name ändern) ----------
+        let editingFolder = null;
+
+        function showEditFolderModal(year, month, category) {
+            editingFolder = { year, month, category };
+            const form = document.getElementById('editFolderForm');
+            const select = form.elements.newMonth;
+            if (select.options.length === 0) {
+                ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+                    .forEach(m => select.add(new Option(m, m)));
+            }
+            form.elements.newYear.value = year;
+            select.value = month;
+            form.elements.newCategory.value = category;
+            document.getElementById('editFolderModal').classList.add('active');
+            form.elements.newCategory.focus();
+        }
+
+        function hideEditFolderModal() {
+            document.getElementById('editFolderModal').classList.remove('active');
+            editingFolder = null;
+        }
+
+        async function saveEditFolder(e) {
+            e.preventDefault();
+            if (!editingFolder) return;
+            const form = document.getElementById('editFolderForm');
+            const body = {
+                ...editingFolder,
+                newYear: form.elements.newYear.value.trim(),
+                newMonth: form.elements.newMonth.value,
+                newCategory: form.elements.newCategory.value.trim()
+            };
+
+            try {
+                const res = await fetch('/admin/move-folder', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json();
+                if (!data.success) throw new Error(data.error || 'Unbekannter Fehler');
+
+                hideEditFolderModal();
+                showToast('✅ Ordner verschoben', 'success');
+                setTimeout(() => location.reload(), 600);
+            } catch (err) {
+                showToast('❌ ' + err.message, 'error');
             }
         }
 
