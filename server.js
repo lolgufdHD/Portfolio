@@ -14,13 +14,16 @@ const {
 const {
   ABOUTME_OPT,
   variantUrl,
-  generateVariants,
   deleteVariants,
   generateAboutMe,
   findOriginalAboutMe,
-  optimizeAll,
+  enqueue,
+  enqueueMissing,
+  dequeue,
+  getQueueStatus,
 } = require("./images");
 const youtube = require("./youtube");
+const logger = require("./logger");
 
 const app = express();
 const BASE_DIR = path.join(__dirname, "timeline");
@@ -52,11 +55,19 @@ app.use(express.static(path.join(__dirname, "public")));
 initStructure();
 
 // Fehlende Varianten für bereits vorhandene Bilder im Hintergrund erzeugen
-optimizeAll(BASE_DIR, MEDIA_DIR, { log: () => {} })
-  .then(({ done, failed }) => {
-    if (done || failed) console.log(`Bildoptimierung: ${done} erzeugt, ${failed} Fehler`);
-  })
-  .catch((err) => console.error("Bildoptimierung fehlgeschlagen:", err));
+{
+  const missing = enqueueMissing(BASE_DIR);
+  logger.log("startup", missing > 0
+    ? `${missing} Bild(er) ohne optimierte Versionen gefunden, werden im Hintergrund erzeugt`
+    : "Alle Bilder sind optimiert");
+
+  const about = findOriginalAboutMe(MEDIA_DIR);
+  if (about && !/\.gif$/i.test(about) && !fs.existsSync(path.join(MEDIA_DIR, ABOUTME_OPT))) {
+    generateAboutMe(MEDIA_DIR, about)
+      .then(() => logger.log("startup", `About-Me-Bild optimiert (${about})`))
+      .catch((err) => logger.error("startup", "About-Me-Optimierung", err));
+  }
+}
 
 // ---------- Auth ----------
 function requireAuth(req, res, next) {
@@ -77,8 +88,10 @@ app.get("/admin/login", (req, res) =>
 app.post("/admin/login", (req, res) => {
   if (req.body.password === process.env.ADMIN_PASSWORD) {
     req.session.authenticated = true;
+    logger.log("auth", "Admin-Login erfolgreich");
     return res.redirect("/admin");
   }
+  logger.log("auth", `Fehlgeschlagener Login-Versuch (IP ${req.ip})`);
   res.render("admin-login", { error: "Falsches Passwort" });
 });
 app.get("/admin/logout", (req, res) => {
@@ -133,49 +146,68 @@ const upload = multer({
   }
 });
 
-app.post("/admin/upload", requireAuth, upload.array("assets"), async (req, res) => {
+// Loggt den Beginn eines Uploads, bevor multer die (evtl. großen) Dateien empfängt
+function logUploadStart(req, res, next) {
+  const size = Number(req.headers["content-length"] || 0);
+  req.uploadStartedAt = Date.now();
+  logger.log("upload", `Empfange Upload (${logger.formatBytes(size)})…`);
+  next();
+}
+
+app.post("/admin/upload", requireAuth, logUploadStart, upload.array("assets"), async (req, res) => {
   try {
     const { year, month, category } = req.body;
+    const target = `${year}/${getMonthFolder(month)}/${category}`;
     const uploadPath = path.join(BASE_DIR, year.toString(), getMonthFolder(month), category);
     if (!fs.existsSync(uploadPath)) fs.mkdirSync(uploadPath, { recursive: true });
 
     const existingFiles = fs.existsSync(uploadPath) ? fs.readdirSync(uploadPath) : [];
     const hasVideo = existingFiles.some(f => /\.(mp4|mov|avi|webm)$/i.test(f));
 
+    const files = req.files || [];
+    const total = files.reduce((sum, f) => sum + f.size, 0);
+    logger.log("upload", `${files.length} Datei(en) (${logger.formatBytes(total)}) empfangen ` +
+      `in ${logger.formatDuration(Date.now() - req.uploadStartedAt)} -> ${target}`);
+
     const savedImages = [];
     let savedVideo = null;
+    const stamp = Date.now();
 
-    if (req.files && req.files.length > 0) {
-      for (const file of req.files) {
-        const isVideo = file.mimetype.startsWith("video/");
-        const cleanName = file.originalname.replace(/[^a-zA-Z0-9.-]/g, "_");
-        const filename = Date.now() + "_" + cleanName;
+    for (const [i, file] of files.entries()) {
+      const isVideo = file.mimetype.startsWith("video/");
+      const cleanName = file.originalname.replace(/[^a-zA-Z0-9.-]/g, "_");
+      // Laufende Nummer: mehrere Dateien landen in derselben Millisekunde,
+      // gleiche Originalnamen würden sich sonst überschreiben
+      const filename = `${stamp}${String(i).padStart(3, "0")}_${cleanName}`;
 
-        if (isVideo) {
-          if (hasVideo || savedVideo) continue;
-          await fs.promises.writeFile(path.join(uploadPath, filename), file.buffer);
-          savedVideo = { filename, title: file.originalname.replace(/\.[^/.]+$/, "") };
-        } else {
-          await fs.promises.writeFile(path.join(uploadPath, filename), file.buffer);
-          try {
-            await generateVariants(uploadPath, filename, { force: true });
-          } catch (err) {
-            // Original bleibt nutzbar, die Seite fällt dann auf das Original zurück
-            console.error(`Varianten für ${filename} fehlgeschlagen:`, err.message);
-          }
-          savedImages.push(filename);
+      if (isVideo) {
+        if (hasVideo || savedVideo) {
+          logger.log("upload", `Video übersprungen (Ordner hat schon eins): ${file.originalname}`);
+          continue;
         }
+        await fs.promises.writeFile(path.join(uploadPath, filename), file.buffer);
+        savedVideo = { filename, title: file.originalname.replace(/\.[^/.]+$/, "") };
+        logger.log("upload", `Video gespeichert: ${file.originalname} (${logger.formatBytes(file.size)})`);
+      } else {
+        await fs.promises.writeFile(path.join(uploadPath, filename), file.buffer);
+        savedImages.push(filename);
       }
     }
+    // Erst einreihen, wenn alle gespeichert sind -> Fortschritt zählt von Anfang an richtig
+    savedImages.forEach((filename) => enqueue(uploadPath, filename, { force: true }));
 
+    logger.log("upload", `${savedImages.length} Bild(er)${savedVideo ? " + 1 Video" : ""} gespeichert -> ${target}` +
+      (savedImages.length ? ", Optimierung läuft im Hintergrund" : ""));
     res.json({ success: true, images: savedImages, video: savedVideo, count: savedImages.length + (savedVideo ? 1 : 0) });
   } catch (err) {
-    console.error("Upload Error:", err);
+    logger.error("upload", "Upload fehlgeschlagen", err);
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
-const aboutUpload = multer({ storage: multer.memoryStorage() });
+app.get("/admin/api/optimize-status", requireAuth, (req, res) => {
+  res.json(getQueueStatus());
+});
 
 app.post("/admin/upload-aboutme", requireAuth, upload.single("image"), async (req, res) => {
   try {
@@ -196,16 +228,20 @@ app.post("/admin/upload-aboutme", requireAuth, upload.single("image"), async (re
 
     const filename = `aboutme${ext}`;
     await fs.promises.writeFile(path.join(mediaDir, filename), file.buffer);
+    logger.log("aboutme", `Neues About-Me-Bild: ${file.originalname} (${logger.formatBytes(file.size)})`);
     if (ext !== ".gif") {
       try {
+        const t = Date.now();
         await generateAboutMe(mediaDir, filename);
+        const size = fs.statSync(path.join(mediaDir, ABOUTME_OPT)).size;
+        logger.log("aboutme", `Optimiert -> ${logger.formatBytes(size)} (${logger.formatDuration(Date.now() - t)})`);
       } catch (err) {
-        console.error("AboutMe-Optimierung fehlgeschlagen:", err.message);
+        logger.error("aboutme", "Optimierung", err);
       }
     }
     res.json({ success: true, file: getAboutMeImage() });
   } catch (err) {
-    console.error("AboutMe Upload Error:", err);
+    logger.error("aboutme", "Upload fehlgeschlagen", err);
     res.status(500).json({ success: false, error: err.message });
   }
 });
@@ -217,6 +253,7 @@ app.post("/admin/delete-video", requireAuth, (req, res) => {
   try {
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
     if (fs.existsSync(metaPath)) fs.unlinkSync(metaPath);
+    logger.log("admin", `Video gelöscht: ${year}/${getMonthFolder(month)}/${category}/${filename}`);
     res.json({ success: true });
   } catch (err) {
     res.json({ success: false, error: err.message });
@@ -229,7 +266,10 @@ app.post("/admin/create-folder", requireAuth, (req, res) => {
 
   const folderPath = path.join(BASE_DIR, year.toString(), getMonthFolder(month), category);
   try {
-    if (!fs.existsSync(folderPath)) fs.mkdirSync(folderPath, { recursive: true });
+    if (!fs.existsSync(folderPath)) {
+      fs.mkdirSync(folderPath, { recursive: true });
+      logger.log("admin", `Ordner erstellt: ${year}/${getMonthFolder(month)}/${category}`);
+    }
     res.json({ success: true, path: folderPath });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -277,6 +317,8 @@ app.post("/admin/move-folder", requireAuth, async (req, res) => {
   }
 
   try {
+    // Wartende Optimierungen zeigen auf den alten Pfad -> nach dem Verschieben neu einreihen
+    dequeue(src);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     if (caseOnly) {
       const tmp = src + "__tmp_" + Date.now();
@@ -289,9 +331,11 @@ app.post("/admin/move-folder", requireAuth, async (req, res) => {
     removeIfEmpty(srcMonthDir);
     removeIfEmpty(path.join(BASE_DIR, year));
     if (newCategory !== category) await youtube.syncTitleWithFolder(dst, newCategory);
+    enqueueMissing(dst);
+    logger.log("admin", `Ordner verschoben: ${year}/${getMonthFolder(month)}/${category} -> ${newYear}/${getMonthFolder(newMonth)}/${newCategory}`);
     res.json({ success: true });
   } catch (err) {
-    console.error("Move Error:", err);
+    logger.error("admin", "Verschieben", err);
     res.status(500).json({ success: false, error: err.message });
   }
 });
@@ -332,8 +376,10 @@ app.post("/admin/youtube/create", requireAuth, async (req, res) => {
   try {
     const monthDir = path.join(BASE_DIR, year, getMonthFolder(month));
     const result = await youtube.createVideoFolder(monthDir, url, title);
+    logger.log("youtube", `Video "${result.video.title}" (${result.video.id}) -> ${year}/${getMonthFolder(month)}/${result.folder}`);
     res.json({ success: true, year, month, category: result.folder, video: result.video });
   } catch (err) {
+    logger.error("youtube", `Hinzufügen von "${url}"`, err);
     res.status(err.status || 502).json({ success: false, error: err.message });
   }
 });
@@ -346,6 +392,7 @@ app.post("/admin/youtube/delete", requireAuth, async (req, res) => {
   const dir = path.join(BASE_DIR, year, getMonthFolder(month), category);
   try {
     const removed = await youtube.removeVideo(dir, id);
+    if (removed) logger.log("youtube", `Video ${id} entfernt aus ${year}/${getMonthFolder(month)}/${category}`);
     res.json({ success: removed, error: removed ? undefined : "Video nicht gefunden" });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -357,8 +404,10 @@ app.post("/admin/delete-image", requireAuth, async (req, res) => {
   const dir = path.join(BASE_DIR, year, getMonthFolder(month), category);
   const filePath = path.join(dir, filename);
   try {
+    dequeue(dir, filename);
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
     await deleteVariants(dir, filename);
+    logger.log("admin", `Bild gelöscht: ${year}/${getMonthFolder(month)}/${category}/${filename}`);
     res.json({ success: true });
   } catch (err) {
     res.json({ success: false, error: err.message });
@@ -369,7 +418,11 @@ app.post("/admin/delete-folder", requireAuth, (req, res) => {
   const { year, month, category } = req.body;
   const folderPath = path.join(BASE_DIR, year, getMonthFolder(month), category);
   try {
-    if (fs.existsSync(folderPath)) fs.rmSync(folderPath, { recursive: true, force: true });
+    dequeue(folderPath);
+    if (fs.existsSync(folderPath)) {
+      fs.rmSync(folderPath, { recursive: true, force: true });
+      logger.log("admin", `Ordner gelöscht: ${year}/${getMonthFolder(month)}/${category}`);
+    }
     res.json({ success: true });
   } catch (err) {
     res.json({ success: false, error: err.message });
@@ -392,4 +445,11 @@ function getAboutMeImage() {
   return `/media/${file}?v=${mtime}`;
 }
 
-app.listen(3000, () => console.log("Server läuft auf http://localhost:3000"));
+// Unerwartete Fehler in Routen ins Log statt nur als HTML-Fehlerseite
+app.use((err, req, res, next) => {
+  logger.error("http", `${req.method} ${req.path}`, err);
+  if (res.headersSent) return next(err);
+  res.status(500).json({ success: false, error: err.message });
+});
+
+app.listen(3000, () => logger.log("startup", "Server läuft auf http://localhost:3000"));

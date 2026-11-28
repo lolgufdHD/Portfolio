@@ -816,6 +816,9 @@
                 xhr.upload.onprogress = (e) => {
                     if (e.lengthComputable) {
                         progressFill.style.width = (e.loaded / e.total * 100) + '%';
+                        uploadText.textContent = e.loaded < e.total
+                            ? `Lade ${ files.length } Dateien hoch… ${ Math.round(e.loaded / e.total * 100) }%`
+                            : 'Hochgeladen, Server speichert…';
                     }
                 };
 
@@ -824,7 +827,8 @@
                         const res = JSON.parse(xhr.responseText);
                         if (res.success) {
                             uploadText.textContent = `✅ ${ res.count} Dateien hochgeladen`;
-                            setTimeout(() => progress.classList.remove('active'), 1500);
+                            if (res.images && res.images.length > 0) watchOptimization();
+                            else setTimeout(() => progress.classList.remove('active'), 1500);
                             resolve(res);
                         } else {
                             throw new Error(res.error);
@@ -1005,6 +1009,7 @@
                         xhr.upload.onprogress = (e) => {
                             if (e.lengthComputable) {
                                 progressFill.style.width = (e.loaded / e.total * 100) + '%';
+                                if (e.loaded >= e.total) uploadText.textContent = 'Hochgeladen, Server speichert…';
                             }
                         };
 
@@ -1012,7 +1017,7 @@
                             try {
                                 const res = JSON.parse(xhr.responseText);
                                 if (res.success) {
-                                    uploadText.textContent = '✅ Fertig!';
+                                    uploadText.textContent = '✅ Fertig! Bilder werden im Hintergrund optimiert';
                                     resolve(res);
                                 } else {
                                     reject(new Error(res.error));
@@ -1043,6 +1048,44 @@
                 setTimeout(() => progress.classList.remove('active'), 3000);
             }
         }
+
+        // ---------- Fortschritt der Hintergrund-Optimierung ----------
+        // Fragt den Server jede Sekunde nach dem Stand, solange optimiert wird.
+        // Läuft auch nach einem Neuladen der Seite weiter (wird beim Laden einmal gestartet).
+        let optimizeTimer = null;
+        function watchOptimization({ fromUpload = true } = {}) {
+            if (optimizeTimer) return;
+            const progress = document.getElementById('uploadProgress');
+            const progressFill = document.getElementById('progressFill');
+            const uploadText = document.getElementById('uploadText');
+            let shown = false;
+
+            const tick = async () => {
+                try {
+                    const s = await (await fetch('/admin/api/optimize-status')).json();
+                    if (s.running && s.total > 0) {
+                        shown = true;
+                        const n = s.done + s.failed;
+                        progress.classList.add('active');
+                        uploadText.textContent = `Optimiere Bilder ${ n }/${ s.total }…` + (s.failed ? ` (${ s.failed } Fehler)` : '');
+                        progressFill.style.width = (n / s.total * 100) + '%';
+                        optimizeTimer = setTimeout(tick, 1000);
+                        return;
+                    }
+                    if (shown) {
+                        uploadText.textContent = '✅ Alle Bilder optimiert';
+                        progressFill.style.width = '100%';
+                    }
+                } catch (err) {
+                    console.warn('Optimierungsstatus nicht abrufbar:', err);
+                }
+                optimizeTimer = null;
+                if (shown || fromUpload) setTimeout(() => progress.classList.remove('active'), 1500);
+            };
+            optimizeTimer = setTimeout(tick, 300);
+        }
+        // Nach einem Neuladen (z.B. direkt nach einem Upload) laufende Optimierung weiter anzeigen
+        watchOptimization({ fromUpload: false });
 
         // ---------- Ordner bearbeiten (Jahr / Monat / Name ändern) ----------
         let editingFolder = null;
