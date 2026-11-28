@@ -2,6 +2,10 @@ const fs = require("fs");
 const path = require("path");
 const sharp = require("sharp");
 
+// Jedes Bild wird nur einmal verarbeitet -> Cache bringt nichts, hält unter Windows
+// aber Dateien offen (Verschieben/Löschen schlägt dann mit EPERM/EBUSY fehl)
+sharp.cache(false);
+
 // Varianten werden neben dem Original in Unterordnern abgelegt:
 //   <kategorie>/_thumb/<datei>.webp  -> quadratische Vorschau für die Timeline
 //   <kategorie>/_large/<datei>.webp  -> große Version für die Lightbox
@@ -77,7 +81,8 @@ async function optimizeAll(baseDir, mediaDir, { force = false, log = console.log
     if (!fs.existsSync(dir)) return;
     for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
       if (entry.isDirectory()) {
-        if (entry.name === VARIANTS.thumb.dir || entry.name === VARIANTS.large.dir) continue;
+        // _thumb, _large, _yt: generierte Dateien, nicht erneut verarbeiten
+        if (entry.name.startsWith("_")) continue;
         await walk(path.join(dir, entry.name));
       } else if (isConvertible(entry.name)) {
         if (!force && hasVariants(dir, entry.name)) { skipped++; continue; }
