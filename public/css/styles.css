@@ -160,10 +160,15 @@ header{
   #timeline-line{
     --timeline-line-width: 5px;
 
-    height: 100%;
-    align-self: flex-start;
-    
-    mask-image: linear-gradient(rgba(255, 255, 255, 0) 0%, rgba(0, 0, 0, 1) 10%, rgba(0, 0, 0, 1) 90%, rgba(255, 255, 255, 0) 100%);
+    /* height: 100% wäre hier 0, weil der Container keine feste Höhe hat.
+       stretch macht den Strich so hoch wie die Timeline daneben. */
+    align-self: stretch;
+    flex-shrink: 0;
+
+    /* Oben und unten weich ausblenden – feste Länge statt %, damit es bei langer Timeline nicht zu viel wird */
+    --timeline-line-fade: 8em;
+    -webkit-mask-image: linear-gradient(transparent 0, black var(--timeline-line-fade), black calc(100% - var(--timeline-line-fade)), transparent 100%);
+    mask-image: linear-gradient(transparent 0, black var(--timeline-line-fade), black calc(100% - var(--timeline-line-fade)), transparent 100%);
     width: 10px;
     margin-left: var(--timeline-line-width);
     border-left: solid var(--line-color) var(--timeline-line-width);
