@@ -1,11 +1,12 @@
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm install --omit=dev
+# npm ci installiert exakt die Versionen aus package-lock.json (reproduzierbar, keine ungeprüften Updates)
+RUN npm ci --omit=dev
 
-FROM node:20-alpine
+FROM node:22-alpine
 
 WORKDIR /app
 

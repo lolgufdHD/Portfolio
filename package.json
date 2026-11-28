@@ -8,7 +8,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon server.js",
+    "dev": "node --watch server.js",
     "optimize-images": "node scripts/optimize-images.js"
   },
   "dependencies": {
@@ -16,12 +16,7 @@
     "ejs": "^5.0.1",
     "express": "^5.2.1",
     "express-session": "^1.19.0",
-    "geist": "^1.7.0",
-    "multer": "^2.1.1",
-    "node-cron": "^4.2.1",
-    "sharp": "^0.34.1"
-  },
-  "devDependencies": {
-    "nodemon": "^3.1.14"
+    "multer": "^2.5.0",
+    "sharp": "^0.35.5"
   }
 }
