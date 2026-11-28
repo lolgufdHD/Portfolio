@@ -99,23 +99,50 @@ async function writeList(dir, list) {
   await fs.promises.writeFile(file, JSON.stringify(list, null, 2));
 }
 
-async function addVideo(dir, input, customTitle) {
+// Ordnername aus dem Videotitel: keine Pfad-/Sonderzeichen, die Server oder Dashboard stören
+function folderNameFromTitle(title) {
+  const name = String(title || "")
+    .replace(/[\/\\:*?"<>|']/g, " ")
+    .replace(/[\u0000-\u001f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[.\s]+/, "")
+    .slice(0, 80)
+    .replace(/[. ]+$/, ""); // Windows mag keine Punkte/Leerzeichen am Ende
+  return name || "YouTube-Video";
+}
+
+function uniqueFolderName(monthDir, base) {
+  const taken = new Set(
+    fs.existsSync(monthDir) ? fs.readdirSync(monthDir).map((n) => n.toLowerCase()) : []
+  );
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let i = 2; ; i++) {
+    const name = `${base} (${i})`;
+    if (!taken.has(name.toLowerCase())) return name;
+  }
+}
+
+// Legt für ein Video einen eigenen Ordner im angegebenen Monatsordner an
+async function createVideoFolder(monthDir, input, customTitle) {
   const id = parseYouTubeId(input);
   if (!id) throw Object.assign(new Error("Keine gültige YouTube-URL"), { status: 400 });
 
-  const list = readList(dir);
-  if (list.some((v) => v.id === id)) {
-    throw Object.assign(new Error("Dieses Video ist in dem Ordner schon vorhanden"), { status: 409 });
-  }
-
   const meta = await fetchMeta(id);
-  await downloadThumbnail(dir, id);
-
   const title = (customTitle || "").trim() || meta.title;
-  const entry = { id, title, addedAt: new Date().toISOString() };
-  list.push(entry);
-  await writeList(dir, list);
-  return entry;
+  const folder = uniqueFolderName(monthDir, folderNameFromTitle(title));
+  const dir = path.join(monthDir, folder);
+
+  await fs.promises.mkdir(dir, { recursive: true });
+  try {
+    await downloadThumbnail(dir, id);
+    const entry = { id, title, addedAt: new Date().toISOString() };
+    await writeList(dir, [entry]);
+    return { folder, video: entry };
+  } catch (err) {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+    throw err;
+  }
 }
 
 async function removeVideo(dir, id) {
@@ -127,4 +154,15 @@ async function removeVideo(dir, id) {
   return true;
 }
 
-module.exports = { THUMB_DIR, parseYouTubeId, readList, addVideo, removeVideo };
+// Nach dem Umbenennen eines reinen Video-Ordners den angezeigten Titel mitziehen
+async function syncTitleWithFolder(dir, newName) {
+  const list = readList(dir);
+  if (list.length !== 1) return;
+  const others = fs.readdirSync(dir).filter((f) => f !== LIST_FILE && f !== THUMB_DIR);
+  if (others.length > 0) return; // Ordner enthält auch Bilder/Videos -> Titel bleibt
+  list[0].title = newName;
+  await writeList(dir, list);
+}
+
+module.exports = {
+  syncTitleWithFolder, THUMB_DIR, parseYouTubeId, folderNameFromTitle, readList, createVideoFolder, removeVideo };

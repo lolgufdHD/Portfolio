@@ -19,6 +19,10 @@
                 <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1v11M1 6.5h11" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
                 Neuer Ordner
             </button>
+            <button class="btn btn-primary" onclick="showYouTubeModal()">
+                <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M3.5 1.8v9.4l7.5-4.7z" fill="currentColor"/></svg>
+                YouTube-Video
+            </button>
             <button class="btn" onclick="openSettings()">
                 <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M7 1v1.5M7 11.5V13M1 7h1.5M11.5 7H13M2.6 2.6l1.1 1.1M10.3 10.3l1.1 1.1M2.6 11.4l1.1-1.1M10.3 3.7l1.1-1.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
                 Einstellungen
@@ -168,9 +172,6 @@
                 </button>
                 <input type="file" id="modalFileInput" multiple accept="image/*,video/*" style="display:none"
                     onchange="uploadToCurrentFolder(this.files)">
-                <button class="btn" onclick="showYouTubeModal()">
-                    ▶ YouTube hinzufügen
-                </button>
                 <button class="btn" onclick="showEditFolderModal(currentFolder.year, currentFolder.month, currentFolder.category)">
                     ✏️ Bearbeiten
                 </button>
@@ -310,8 +311,17 @@
                         <div class="yt-preview" id="youtubePreview"><img alt=""></div>
                     </div>
                     <div class="form-group">
+                        <label>Jahr</label>
+                        <input class="form-control" type="number" name="year" min="1900" max="2999" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Monat</label>
+                        <select class="form-control" name="month" required></select>
+                    </div>
+                    <div class="form-group">
                         <label>Titel (optional)</label>
                         <input class="form-control" type="text" name="title" placeholder="Leer lassen = Titel von YouTube">
+                        <div class="form-hint">Das Video bekommt einen eigenen Ordner mit diesem Titel.</div>
                     </div>
                 </form>
             </div>
@@ -573,10 +583,16 @@
             }
         }
 
+        const MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+
         function showYouTubeModal() {
-            if (!currentFolder) return;
             const form = document.getElementById('youtubeForm');
             form.reset();
+            const select = form.elements.month;
+            if (select.options.length === 0) MONATE.forEach(m => select.add(new Option(m, m)));
+            const now = new Date();
+            form.elements.year.value = now.getFullYear();
+            select.value = MONATE[now.getMonth()];
             updateYouTubePreview('');
             document.getElementById('youtubeModal').classList.add('active');
             form.elements.url.focus();
@@ -588,24 +604,28 @@
 
         async function saveYouTube(e) {
             e.preventDefault();
-            if (!currentFolder) return;
             const form = document.getElementById('youtubeForm');
             const btn = document.getElementById('youtubeSaveBtn');
             btn.disabled = true;
             btn.textContent = 'Lade…';
 
             try {
-                const res = await fetch('/admin/youtube/add', {
+                const res = await fetch('/admin/youtube/create', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ...currentFolder, url: form.elements.url.value, title: form.elements.title.value })
+                    body: JSON.stringify({
+                        url: form.elements.url.value,
+                        year: form.elements.year.value.trim(),
+                        month: form.elements.month.value,
+                        title: form.elements.title.value
+                    })
                 });
                 const data = await res.json();
                 if (!data.success) throw new Error(data.error || 'Unbekannter Fehler');
 
                 hideYouTubeModal();
-                showToast(`✅ "${ data.video.title }" hinzugefügt`, 'success');
-                openFolder(currentFolder.year, currentFolder.month, currentFolder.category);
+                showToast(`✅ "${ data.video.title }" in ${ data.month } ${ data.year } angelegt`, 'success');
+                setTimeout(() => location.reload(), 800);
             } catch (err) {
                 showToast('❌ ' + err.message, 'error');
             } finally {

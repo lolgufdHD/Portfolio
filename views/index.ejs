@@ -137,10 +137,14 @@
                                     const catData = monthData[category];
 
                                     if (!catHasContent(catData)) continue;
+
+                                    // Eigener Video-Block: nur ein YouTube-Video, sonst nichts -> Titel nur einmal zeigen
+                                    const ytOnly = catData.images.length === 0 && !catData.video &&
+                                        catData.youtube && catData.youtube.length === 1;
                                 %>
 
                                 <div class="timeline-entry">
-                                    <h5><%= category %></h5>
+                                    <h5><%= ytOnly ? catData.youtube[0].title : category %></h5>
 
                                     <div class="timeline-entry-contents">
 
@@ -179,7 +183,7 @@
 
                                         <% (catData.youtube || []).forEach(yt => { %>
                                             <div class="video-container yt-video">
-                                                <h5><%= yt.title %></h5>
+                                                <% if (!ytOnly) { %><h5><%= yt.title %></h5><% } %>
                                                 <button type="button" class="yt-facade" data-yt-id="<%= yt.id %>"
                                                         aria-label="Video abspielen: <%= yt.title %>" onclick="playYouTube(this)">
                                                     <img src="/timeline/<%= year %>/<%= getMonthFolder(month) %>/<%= category %>/_yt/<%= yt.id %>.webp"

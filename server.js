@@ -249,7 +249,7 @@ function removeIfEmpty(dir) {
   } catch (e) {}
 }
 
-app.post("/admin/move-folder", requireAuth, (req, res) => {
+app.post("/admin/move-folder", requireAuth, async (req, res) => {
   const { year, month, category } = req.body;
   const newYear = String(req.body.newYear || "").trim();
   const newMonth = req.body.newMonth;
@@ -289,6 +289,7 @@ app.post("/admin/move-folder", requireAuth, (req, res) => {
     // Leere Monats-/Jahresordner aufräumen
     removeIfEmpty(srcMonthDir);
     removeIfEmpty(path.join(BASE_DIR, year));
+    if (newCategory !== category) await youtube.syncTitleWithFolder(dst, newCategory);
     res.json({ success: true });
   } catch (err) {
     console.error("Move Error:", err);
@@ -321,17 +322,18 @@ app.get("/admin/api/folder", requireAuth, (req, res) => {
 });
 
 // ---------- YouTube ----------
-app.post("/admin/youtube/add", requireAuth, async (req, res) => {
-  const { year, month, category, url, title } = req.body;
-  if (!isValidYear(year) || !MONATE.includes(month) || !isValidCategory(category)) {
-    return res.status(400).json({ success: false, error: "Ungültiger Ordner" });
-  }
-  const dir = path.join(BASE_DIR, year, getMonthFolder(month), category);
-  if (!fs.existsSync(dir)) return res.status(404).json({ success: false, error: "Ordner nicht gefunden" });
+// Jedes YouTube-Video bekommt einen eigenen Ordner (= eigener Block in der Timeline)
+app.post("/admin/youtube/create", requireAuth, async (req, res) => {
+  const { url, title } = req.body;
+  const year = String(req.body.year || "").trim();
+  const month = req.body.month;
+  if (!isValidYear(year)) return res.status(400).json({ success: false, error: "Ungültiges Jahr" });
+  if (!MONATE.includes(month)) return res.status(400).json({ success: false, error: "Ungültiger Monat" });
 
   try {
-    const video = await youtube.addVideo(dir, url, title);
-    res.json({ success: true, video });
+    const monthDir = path.join(BASE_DIR, year, getMonthFolder(month));
+    const result = await youtube.createVideoFolder(monthDir, url, title);
+    res.json({ success: true, year, month, category: result.folder, video: result.video });
   } catch (err) {
     res.status(err.status || 502).json({ success: false, error: err.message });
   }
