@@ -1,4 +1,5 @@
 const fs = require("fs");
+const { PATHS: ICON_PATHS } = require("./social-icons");
 const path = require("path");
 
 // Der About-Me-Text liegt im Media-Ordner, weil der schon als Docker-Volume eingebunden ist
@@ -11,8 +12,7 @@ const DEFAULT = {
   text:
     "Mein Name ist Leo, ich bin 22 Jahre alt und habe ein Fachabitur als Mediengestalter für Bild und Ton. " +
     "Zurzeit mache ich hauptsächlich Fotos, aber in meiner Freizeit probiere ich mich auch an Videos\n\n" +
-    "Zudem arbeite ich auch mit CAD Software um Modelle für meinen 3D Drucker zu designen\n\n" +
-    "[(Mein Makerworld Profil)](https://makerworld.com/@LeoDesigns)",
+    "Zudem arbeite ich auch mit CAD Software um Modelle für meinen 3D Drucker zu designen",
 };
 
 // Social-Media-Buttons unten rechts im About-Me-Block (leere werden nicht angezeigt)
@@ -54,7 +54,7 @@ function cleanLinks(input) {
 
 // Für die Seite: nur ausgefüllte Links, in fester Reihenfolge
 function visibleLinks(links) {
-  return SOCIALS.filter(({ key }) => links[key]).map(({ key, label }) => ({ key, label, url: links[key] }));
+  return SOCIALS.filter(({ key }) => links[key]).map(({ key, label }) => ({ key, label, url: links[key], icon: ICON_PATHS[key] }));
 }
 
 function readAbout() {
