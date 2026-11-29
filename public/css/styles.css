@@ -172,10 +172,11 @@ header{
     min-block-size: var(--target-size);
     padding: 0.4em 1em;
     border: 1px solid var(--surface2);
-    border-radius: 999px;
+    border-radius: 8px;
     background: var(--surface1);
     color: var(--text-color);
-    font-size: 0.95rem;
+    font-family: geist-pixel, geist-mono, ui-monospace, monospace;
+    font-size: 1rem;
     white-space: nowrap;
     transition: background-color 150ms ease-out, border-color 150ms ease-out, scale 150ms ease-out;
 
