@@ -568,4 +568,6 @@ app.use((err, req, res, next) => {
   res.status(status).json({ success: false, error: status >= 500 ? err.message : "Ungültige Anfrage" });
 });
 
-app.listen(3000, () => logger.log("startup", "Server läuft auf http://localhost:3000"));
+// PORT überschreibbar, falls lokal schon ein anderes Projekt auf 3000 läuft
+const PORT = Number(process.env.PORT) || 3000;
+app.listen(PORT, () => logger.log("startup", `Server läuft auf http://localhost:${PORT}`));
