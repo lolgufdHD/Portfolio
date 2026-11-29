@@ -2,23 +2,31 @@
 <html lang="de">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#000000">
     <title>Portfolio</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/GeistPixel-Square.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="../css/styles.css">
     <style>
-        /* Lightbox */
-        .lightbox-overlay {
-            display: none;
-            position: fixed;
-            inset: 0;
-            background: rgba(0,0,0,0.92);
-            z-index: 1000;
-            align-items: center;
-            justify-content: center;
-            cursor: zoom-out;
+        /* Lightbox als <dialog>: Fokus, ESC und "inert" erledigt der Browser */
+        dialog.lightbox {
+            margin: auto;
+            padding: 0;
+            border: 0;
+            background: transparent;
+            max-width: none;
+            max-height: none;
+            /* Kein Durchscrollen der Seite dahinter (statt body overflow:hidden, das sticky kaputt macht) */
+            overscroll-behavior: contain;
         }
-        .lightbox-overlay.active { display: flex; }
+        dialog.lightbox::backdrop {
+            background: rgba(0,0,0,0.92);
+            cursor: zoom-out;
+            overflow: hidden;
+            overscroll-behavior: contain;
+        }
         .lightbox-figure {
             margin: 0;
             display: flex;
@@ -26,7 +34,7 @@
             align-items: center;
             gap: 0.85rem;
         }
-        .lightbox-overlay img {
+        .lightbox-figure img {
             max-width: 92vw;
             max-height: calc(92vh - 4.5rem);
             object-fit: contain;
@@ -100,10 +108,6 @@
         .lightbox-nav:hover { opacity: 1; background: rgba(255,255,255,0.15); }
         .lightbox-prev { left: 1rem; }
         .lightbox-next { right: 1rem; }
-        /* Make timeline images clickable */
-        .timeline-entry-contents img {
-            cursor: zoom-in;
-        }
     </style>
 </head>
 <body>
@@ -117,7 +121,11 @@
     <main>
         <div class="aboutMe-container">
             <div class="aboutMe-image">
-                <img src="<%= aboutMeImage %>" alt="Portrait von Leo Skoda" loading="eager" fetchpriority="high" decoding="async">
+                <%# Unter 600px ist das Bild ausgeblendet -> dort nur ein 1x1-Platzhalter statt des großen Portraits %>
+                <picture>
+                    <source media="(max-width: 600px)" srcset="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
+                    <img src="<%= aboutMeImage %>" alt="Portrait von Leo Skoda" fetchpriority="high">
+                </picture>
             </div>
             <div class="aboutMe-text">
                 <h2><%= aboutTitle %></h2>
@@ -191,6 +199,9 @@
                                             const thumbSrc = isOptimized ? variantUrl(baseUrl, img, 'thumb') : original;
                                             const fullSrc = isOptimized ? variantUrl(baseUrl, img, 'large') : original;
                                         %>
+                                            <button type="button" class="photo-btn"
+                                                    aria-label="Foto öffnen: <%= category %> (<%= idx + 1 %> von <%= catData.images.length %>)"
+                                                    onclick="openLightbox(this.firstElementChild)">
                                             <img
                                                 src="<%= thumbSrc %>"
                                                 data-full="<%= fullSrc %>"
@@ -203,8 +214,8 @@
                                                 alt=""
                                                 loading="lazy"
                                                 decoding="async"
-                                                onclick="openLightbox(this)"
                                             >
+                                            </button>
                                         <% }) %>
 
                                         <% if (catData.video) { %>
@@ -254,15 +265,15 @@
     </main>
 
     <!-- Lightbox -->
-    <div class="lightbox-overlay" id="lightbox" onclick="handleLightboxClick(event)">
-        <button class="lightbox-close" onclick="closeLightbox()">×</button>
-        <button class="lightbox-nav lightbox-prev" onclick="event.stopPropagation(); navigateLightbox(-1)">‹</button>
+    <dialog class="lightbox" id="lightbox" closedby="any" aria-label="Fotoansicht">
+        <button type="button" class="lightbox-close" aria-label="Schließen" onclick="closeLightbox()">×</button>
+        <button type="button" class="lightbox-nav lightbox-prev" aria-label="Vorheriges Foto" onclick="navigateLightbox(-1)">‹</button>
         <figure class="lightbox-figure">
             <img id="lightboxImg" src="" alt="">
             <figcaption class="lightbox-meta" id="lightboxMeta" aria-live="polite"></figcaption>
         </figure>
-        <button class="lightbox-nav lightbox-next" onclick="event.stopPropagation(); navigateLightbox(1)">›</button>
-    </div>
+        <button type="button" class="lightbox-nav lightbox-next" aria-label="Nächstes Foto" onclick="navigateLightbox(1)">›</button>
+    </dialog>
 
     <script>
         let currentGroup = [];
@@ -278,8 +289,8 @@
             currentIndex = index;
 
             setLightboxImage(currentIndex);
-            document.getElementById('lightbox').classList.add('active');
-            document.body.style.overflow = 'hidden';
+            const lightbox = document.getElementById('lightbox');
+            if (!lightbox.open) lightbox.showModal();
             if (window.portfolioTrack) portfolioTrack('lightbox', imgEl.dataset.folder);
         }
 
@@ -341,14 +352,26 @@
         }
 
         function closeLightbox() {
-            document.getElementById('lightbox').classList.remove('active');
-            document.body.style.overflow = '';
-            document.getElementById('lightboxImg').src = '';
-            document.getElementById('lightboxMeta').replaceChildren();
+            document.getElementById('lightbox').close();
         }
 
-        function handleLightboxClick(e) {
-            if (e.target === e.currentTarget) closeLightbox();
+        // Aufräumen bei jedem Schließen (Button, ESC oder Klick daneben)
+        document.getElementById('lightbox').addEventListener('close', () => {
+            document.getElementById('lightboxImg').removeAttribute('src');
+            document.getElementById('lightboxMeta').replaceChildren();
+        });
+
+        // Klick neben das Foto schließt. Browser mit closedby="any" machen das selbst,
+        // für die anderen (z.B. Safari) hier per Hand.
+        if (!('closedBy' in HTMLDialogElement.prototype)) {
+            const lightbox = document.getElementById('lightbox');
+            lightbox.addEventListener('click', (e) => {
+                if (e.target !== lightbox) return;
+                const r = lightbox.getBoundingClientRect();
+                const inside = r.top <= e.clientY && e.clientY <= r.bottom &&
+                               r.left <= e.clientX && e.clientX <= r.right;
+                if (!inside) lightbox.close();
+            });
         }
 
         // YouTube: erst beim Klick den Player laden (schneller + keine Verbindung zu YouTube vorher)
@@ -367,10 +390,9 @@
         }
 
         document.addEventListener('keydown', (e) => {
-            if (!document.getElementById('lightbox').classList.contains('active')) return;
+            if (!document.getElementById('lightbox').open) return;
             if (e.key === 'ArrowLeft') navigateLightbox(-1);
             if (e.key === 'ArrowRight') navigateLightbox(1);
-            if (e.key === 'Escape') closeLightbox();
         });
     </script>
     <script src="/js/track.js" defer></script>
