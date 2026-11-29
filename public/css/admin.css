@@ -624,6 +624,15 @@ select.form-control option { background: var(--surface2); }
     line-height: 1.5;
 }
 .about-text-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
+.about-links {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.875rem;
+}
+.about-links legend { margin-bottom: 0.5rem; font-size: 0.85rem; opacity: 0.8; }
 
 /* ── Tabs im Header (Galerie / Statistik) ── */
 .admin-tabs { display: flex; gap: 0.25rem; margin-left: 1.5rem; margin-right: auto; }

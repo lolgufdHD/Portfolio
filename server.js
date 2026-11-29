@@ -95,6 +95,7 @@ app.get("/", (req, res) => {
   res.render("index", {
     gallery: data, getMonthFolder, aboutMeImage, variantUrl,
     aboutTitle: aboutText.title, aboutHtml: about.renderAbout(aboutText.text),
+    aboutLinks: about.visibleLinks(aboutText.links),
   });
 });
 
@@ -168,7 +169,7 @@ app.get("/admin", requireAuth, (req, res) => {
     });
   });
 
-  res.render("admin-dashboard", { structuredData, allYears, getMonthFolder, aboutMeImage, aboutText: about.readAbout(), aboutLimits: about.LIMITS });
+  res.render("admin-dashboard", { structuredData, allYears, getMonthFolder, aboutMeImage, aboutText: about.readAbout(), aboutLimits: about.LIMITS, socials: about.SOCIALS });
 });
 
 // ---------- Upload ----------

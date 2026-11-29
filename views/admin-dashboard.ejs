@@ -86,6 +86,17 @@
                             <textarea class="form-control about-textarea" name="text" rows="10"
                                       maxlength="<%= aboutLimits.text %>"><%= aboutText.text %></textarea>
                         </div>
+                        <fieldset class="about-links">
+                            <legend>Social Media (leer lassen = Button ausblenden)</legend>
+                            <% socials.forEach(s => { %>
+                                <div class="form-group">
+                                    <label for="link-<%= s.key %>"><%= s.label %></label>
+                                    <input class="form-control" type="url" id="link-<%= s.key %>" name="link-<%= s.key %>"
+                                           data-link="<%= s.key %>" placeholder="https://…"
+                                           maxlength="<%= aboutLimits.url %>" value="<%= aboutText.links[s.key] %>">
+                                </div>
+                            <% }) %>
+                        </fieldset>
                         <div class="about-text-actions">
                             <a href="/" target="_blank" class="btn btn-ghost">Seite ansehen ↗</a>
                             <button type="submit" class="btn btn-primary" id="aboutTextSaveBtn">Speichern</button>
@@ -505,11 +516,15 @@
                 const res = await fetch('/admin/about-text', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ title: form.elements.title.value, text: form.elements.text.value })
+                    body: JSON.stringify({
+                        title: form.elements.title.value,
+                        text: form.elements.text.value,
+                        links: Object.fromEntries([...form.querySelectorAll('[data-link]')].map(i => [i.dataset.link, i.value]))
+                    })
                 });
                 const data = await res.json();
                 if (!data.success) throw new Error(data.error || 'Speichern fehlgeschlagen');
-                showToast('✅ About-Me-Text gespeichert', 'success');
+                showToast('✅ About-Me-Text und Links gespeichert', 'success');
             } catch (err) {
                 showToast('❌ ' + err.message, 'error');
             } finally {

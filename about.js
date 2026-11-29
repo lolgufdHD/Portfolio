@@ -15,7 +15,47 @@ const DEFAULT = {
     "[(Mein Makerworld Profil)](https://makerworld.com/@LeoDesigns)",
 };
 
-const LIMITS = { title: 100, text: 5000 };
+// Social-Media-Buttons unten rechts im About-Me-Block (leere werden nicht angezeigt)
+const SOCIALS = [
+  { key: "instagram", label: "Instagram" },
+  { key: "youtube", label: "YouTube" },
+  { key: "linkedin", label: "LinkedIn" },
+  { key: "makerworld", label: "MakerWorld" },
+];
+DEFAULT.links = { instagram: "", youtube: "", linkedin: "", makerworld: "https://makerworld.com/@LeoDesigns" };
+
+const LIMITS = { title: 100, text: 5000, url: 300 };
+
+function readLinks(data) {
+  const links = {};
+  for (const { key } of SOCIALS) {
+    const v = data && data.links && data.links[key];
+    links[key] = typeof v === "string" ? v : DEFAULT.links[key];
+  }
+  return links;
+}
+
+// Nur http(s)-Adressen zulassen (kein javascript: o.ä.), leer = Button ausblenden
+function cleanLinks(input) {
+  const links = {};
+  for (const { key, label } of SOCIALS) {
+    const v = String((input && input[key]) ?? "").trim();
+    if (!v) { links[key] = ""; continue; }
+    if (v.length > LIMITS.url) throw Object.assign(new Error(`${label}-Link zu lang`), { status: 400 });
+    let url;
+    try { url = new URL(v); } catch { url = null; }
+    if (!url || !/^https?:$/.test(url.protocol)) {
+      throw Object.assign(new Error(`${label}: bitte eine vollständige Adresse mit https:// eingeben`), { status: 400 });
+    }
+    links[key] = url.href;
+  }
+  return links;
+}
+
+// Für die Seite: nur ausgefüllte Links, in fester Reihenfolge
+function visibleLinks(links) {
+  return SOCIALS.filter(({ key }) => links[key]).map(({ key, label }) => ({ key, label, url: links[key] }));
+}
 
 function readAbout() {
   try {
@@ -23,25 +63,28 @@ function readAbout() {
     return {
       title: typeof data.title === "string" ? data.title : DEFAULT.title,
       text: typeof data.text === "string" ? data.text : DEFAULT.text,
+      links: readLinks(data),
     };
   } catch {
-    return { ...DEFAULT };
+    return { ...DEFAULT, links: { ...DEFAULT.links } };
   }
 }
 
-function writeAbout({ title, text }) {
+function writeAbout({ title, text, links }) {
   title = String(title ?? "").trim();
   text = String(text ?? "").replace(/\r\n/g, "\n").trim();
   if (!title) throw Object.assign(new Error("Die Überschrift darf nicht leer sein"), { status: 400 });
   if (title.length > LIMITS.title) throw Object.assign(new Error(`Überschrift zu lang (max. ${LIMITS.title} Zeichen)`), { status: 400 });
   if (text.length > LIMITS.text) throw Object.assign(new Error(`Text zu lang (max. ${LIMITS.text} Zeichen)`), { status: 400 });
+  // Ohne mitgeschickte Links die gespeicherten behalten
+  links = links === undefined ? readAbout().links : cleanLinks(links);
 
   fs.mkdirSync(path.dirname(ABOUT_FILE), { recursive: true });
   // Erst in eine Temp-Datei schreiben, dann umbenennen -> nie eine halb geschriebene Datei
   const tmp = ABOUT_FILE + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify({ title, text }, null, 2));
+  fs.writeFileSync(tmp, JSON.stringify({ title, text, links }, null, 2));
   fs.renameSync(tmp, ABOUT_FILE);
-  return { title, text };
+  return { title, text, links };
 }
 
 function escapeHtml(s) {
@@ -57,4 +100,4 @@ function renderAbout(text) {
     .replace(/\n/g, "<br>\n");
 }
 
-module.exports = { readAbout, writeAbout, renderAbout, LIMITS, DEFAULT };
+module.exports = { readAbout, writeAbout, renderAbout, visibleLinks, SOCIALS, LIMITS, DEFAULT };

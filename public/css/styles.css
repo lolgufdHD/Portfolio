@@ -156,6 +156,38 @@ header{
     width: 30rem;
   }
 }
+
+/* Social-Media-Buttons: nur Text, unten rechts im About-Me-Block */
+.social-links{
+  --target-size: 2.25rem;
+  margin-top: auto;            /* nach unten schieben (Textspalte ist eine Flex-Spalte) */
+  display: flex;
+  flex-wrap: wrap;             /* bei wenig Platz umbrechen statt rausragen */
+  justify-content: flex-end;
+  gap: 0.5em;
+
+  a{
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--target-size);
+    padding: 0.4em 1em;
+    border: 1px solid var(--surface2);
+    border-radius: 999px;
+    background: var(--surface1);
+    color: var(--text-color);
+    font-size: 0.95rem;
+    white-space: nowrap;
+    transition: background-color 150ms ease-out, border-color 150ms ease-out, scale 150ms ease-out;
+
+    &:hover{ background: var(--surface2); border-color: var(--text-color); }
+    &:active{ scale: 0.97; }
+    &:focus-visible{ outline: 2px solid var(--accent-color); outline-offset: 3px; }
+  }
+}
+/* Touchscreens: größere Tippfläche (mind. 44px) */
+@media (pointer: coarse){
+  .social-links{ --target-size: 44px; }
+}
 .timeline-container{
   display: flex;
   flex-direction: column;
