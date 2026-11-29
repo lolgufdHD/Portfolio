@@ -247,6 +247,9 @@ header{
               gap: var(--timeline-entry-contents-gap);
   
               .photo-btn {
+                /* Buttons haben eine eigene, kleinere Schriftgröße -> "em" in der Breitenrechnung
+                   wäre sonst kleiner als der echte Abstand und das letzte Bild rutscht in die nächste Zeile */
+                font: inherit;
                 display: block;
                 padding: 0;
                 border: 0;
@@ -360,6 +363,12 @@ header{
   .aboutMe-text{
     font-size: 0.75rem;
     width: 100%;
+  }
+
+  /* Handy: zwei Spalten über die volle Breite, Videos ebenfalls volle Breite */
+  .timeline-entry-container{
+    --timeline-img-span: 2;
+    --timeline-video-span: 2;
   }
 
   /* Zeitstrahl auf dem Handy ausblenden -> mehr Breite für die Bilder */
