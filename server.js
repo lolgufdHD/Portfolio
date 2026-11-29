@@ -22,7 +22,9 @@ const {
   dequeue,
   getQueueStatus,
   hasVariants,
+  isConvertible,
 } = require("./images");
+const { readPhotoMeta } = require("./exif");
 const youtube = require("./youtube");
 const logger = require("./logger");
 const about = require("./about");
@@ -94,6 +96,26 @@ app.get("/", (req, res) => {
     gallery: data, getMonthFolder, aboutMeImage, variantUrl,
     aboutTitle: aboutText.title, aboutHtml: about.renderAbout(aboutText.text),
   });
+});
+
+// Aufnahmedaten eines Fotos für die Lightbox (?path=<jahr>/<monat>/<ordner>/<datei>)
+app.get("/api/photo-meta", async (req, res) => {
+  const rel = typeof req.query.path === "string" ? req.query.path : "";
+  const file = path.resolve(BASE_DIR, rel);
+  const name = path.basename(file);
+  const inside = file.startsWith(BASE_DIR + path.sep);
+  // Nur Originale direkt im Ordner, keine Varianten/versteckten Dateien
+  if (!rel || !inside || !isConvertible(name) || name.startsWith(".") ||
+      path.relative(BASE_DIR, file).split(path.sep).some((p) => p.startsWith("_"))) {
+    return res.set("Cache-Control", "no-store").status(400).json({ error: "Ungültiger Pfad" });
+  }
+  try {
+    const meta = await readPhotoMeta(file);
+    // Dateinamen sind eindeutig -> Antwort darf lange gecacht werden
+    res.set("Cache-Control", "public, max-age=604800").json({ meta });
+  } catch (err) {
+    res.set("Cache-Control", "no-store").status(err.code === "ENOENT" ? 404 : 500).json({ error: "Nicht gefunden" });
+  }
 });
 
 app.get("/admin/login", (req, res) =>
