@@ -11,7 +11,7 @@ jobs:
     steps:
       # 1. Checkout repository
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # 2. Log in to Docker Hub
       - name: Log in to Docker Hub
